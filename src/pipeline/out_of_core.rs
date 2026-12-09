@@ -26,11 +26,11 @@ use std::{
 use crate::{
     Arguments, CachedCompNfeSummary, CsvWriter, CteComponents, ExcelMemoryMode, FiscalSampler,
     InfoExtension, InfoReceita, Information, MultiProgressBar, OutputFilename, RECEITA_ND,
-    ReceitaOptions, ReceitaXlsx, SampleConfig, SanitizeText, SpillReceita, UniqueIdentification,
-    XmlParserResult, adicionar_eventos_cte, adicionar_eventos_nfe, cmp_info_cte, cmp_info_efin,
-    cmp_info_nfe, consolidate_ncm_items, consolidate_payer_items, convert_cte_to_receita,
-    convert_nfe_chunk_to_receita, for_each_xml, get_xml_serialized_from_bytes,
-    partition_sources_with_xml,
+    ReceitaOptions, ReceitaXlsx, SampleConfig, SanitizeSliceExt, SanitizeText, SpillReceita,
+    UniqueIdentification, XmlParserResult, adicionar_eventos_cte, adicionar_eventos_nfe,
+    cmp_info_cte, cmp_info_efin, cmp_info_nfe, consolidate_ncm_items, consolidate_payer_items,
+    convert_cte_to_receita, convert_nfe_chunk_to_receita, for_each_xml,
+    get_xml_serialized_from_bytes, partition_sources_with_xml,
     pipeline::{
         ExecutionCounts, GeneratedFileSummary,
         memory::process_and_export_docs,
@@ -345,7 +345,8 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
                 if arguments.receita {
                     vote_cte_names(
                         c,
-                        arguments.clean_spaces,
+                        arguments.collapse_spaces,
+                        !arguments.keep_escapes,
                         &mut cte_contrib_votes,
                         &mut cte_part_votes,
                     );
@@ -1255,7 +1256,11 @@ fn export_ctes_ooc(
                 }
             }
         }
-        sanitize_slice(&mut ctes, arguments.clean_spaces);
+        sanitize_slice(
+            &mut ctes,
+            arguments.collapse_spaces,
+            !arguments.keep_escapes,
+        );
 
         let out_path = spill.file(&format!("sorted_cte_{p:03}.zst"));
         if arguments.receita {
@@ -1274,8 +1279,8 @@ fn export_ctes_ooc(
                     {
                         r.nome_participante = pn.clone();
                     }
-                    if arguments.clean_spaces {
-                        r.clean_spaces();
+                    if arguments.collapse_spaces {
+                        r.sanitize(true, !arguments.keep_escapes);
                     }
                     r
                 })
@@ -1363,7 +1368,11 @@ fn export_nfes_ooc(
                 }
             }
         }
-        sanitize_slice(&mut nfes, arguments.clean_spaces);
+        sanitize_slice(
+            &mut nfes,
+            arguments.collapse_spaces,
+            !arguments.keep_escapes,
+        );
         nfes.par_sort_by(cmp_info_nfe);
 
         let out_path = spill.file(&format!("sorted_nfe_{p:03}.zst"));
@@ -1376,8 +1385,8 @@ fn export_nfes_ooc(
                 .par_iter()
                 .flat_map_iter(|chunk| convert_nfe_chunk_to_receita(chunk, receita_options))
                 .collect();
-            if arguments.clean_spaces {
-                rows.par_iter_mut().for_each(SanitizeText::clean_spaces);
+            if arguments.collapse_spaces {
+                rows.sanitize_par(true, !arguments.keep_escapes);
             }
             sort_receita_rows(&mut rows);
             let spill_rows: Vec<SpillReceita> = rows.iter().map(SpillReceita::from).collect();
@@ -1439,7 +1448,7 @@ fn export_efin_ooc(
             continue;
         }
         let mut efs: Vec<InfoEFinanceira> = raw.into_iter().map(InfoEFinanceira::from).collect();
-        sanitize_slice(&mut efs, arguments.clean_spaces);
+        sanitize_slice(&mut efs, arguments.collapse_spaces, !arguments.keep_escapes);
         efs.par_sort_by(cmp_info_efin);
         let spill_sorted: Vec<SpillEFinanceira> =
             efs.into_iter().map(SpillEFinanceira::from).collect();

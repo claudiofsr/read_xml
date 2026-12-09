@@ -115,12 +115,12 @@ impl ExecutionCounts {
     }
 }
 
-pub fn sanitize_slice<T: SanitizeText + Send>(items: &mut [T], clean_spaces: bool) {
-    if clean_spaces {
-        items.clean_spaces_par();
-    } else {
-        items.strip_line_breaks_par();
-    }
+pub fn sanitize_slice<T: SanitizeText + Send>(
+    items: &mut [T],
+    collapse_spaces: bool,
+    clean_escapes: bool,
+) {
+    items.sanitize_par(collapse_spaces, clean_escapes);
 }
 
 pub fn resolve_display_path(path: &Path) -> PathBuf {

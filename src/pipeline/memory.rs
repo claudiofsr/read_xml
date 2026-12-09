@@ -237,9 +237,22 @@ pub fn process_and_export_docs(
         }
     }
 
-    sanitize_slice(&mut docs_fiscais.ctes, arguments.clean_spaces);
-    sanitize_slice(&mut docs_fiscais.nfes, arguments.clean_spaces);
-    sanitize_slice(&mut docs_fiscais.efinanceiras, arguments.clean_spaces);
+    let clean_escapes = !arguments.keep_escapes;
+    sanitize_slice(
+        &mut docs_fiscais.ctes,
+        arguments.collapse_spaces,
+        clean_escapes,
+    );
+    sanitize_slice(
+        &mut docs_fiscais.nfes,
+        arguments.collapse_spaces,
+        clean_escapes,
+    );
+    sanitize_slice(
+        &mut docs_fiscais.efinanceiras,
+        arguments.collapse_spaces,
+        clean_escapes,
+    );
 
     let multi_progress = MultiProgress::new();
     let mut multi_progressbar = MultiProgressBar::default();
@@ -259,12 +272,12 @@ pub fn process_and_export_docs(
         None
     };
 
-    if arguments.clean_spaces
+    if arguments.collapse_spaces
         && let Some((ctes_rec, nfes_rec)) = &mut receita_data
     {
         rayon::join(
-            || ctes_rec.clean_spaces_par(),
-            || nfes_rec.clean_spaces_par(),
+            || ctes_rec.sanitize_par(true, !arguments.keep_escapes),
+            || nfes_rec.sanitize_par(true, !arguments.keep_escapes),
         );
     }
 

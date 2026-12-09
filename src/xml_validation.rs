@@ -764,7 +764,7 @@ fn exibir_resumo_consistencia(zips_com_xml: usize, zips_ignorados: usize, stats:
         }
     };
 
-    println!("=== Resumo da Verificação de Consistência (-k) ===");
+    println!("=== Resumo da Verificação de Consistência (-C) ===");
     println!("Arquivos ZIP com XML       : {zips_com_xml}");
     println!("ZIPs ignorados (sem XML)   : {zips_ignorados}");
     println!("Entradas XML inspecionadas : {total}");

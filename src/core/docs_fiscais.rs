@@ -98,21 +98,15 @@ impl DocsFiscais {
         });
     }
 
-    /// Remove quebras de linha e tabulações em paralelo (comportamento padrão).
-    pub fn strip_line_breaks(&mut self) {
+    /// Normaliza campos textuais em paralelo (`collapse_spaces`, `clean_escapes`).
+    pub fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
         rayon::scope(|s| {
-            s.spawn(|_| self.ctes.strip_line_breaks_par());
-            s.spawn(|_| self.nfes.strip_line_breaks_par());
-            s.spawn(|_| self.efinanceiras.strip_line_breaks_par());
-        });
-    }
-
-    /// Colapsa múltiplos espaços consecutivos para um único espaço em paralelo.
-    pub fn clean_spaces(&mut self) {
-        rayon::scope(|s| {
-            s.spawn(|_| self.ctes.clean_spaces_par());
-            s.spawn(|_| self.nfes.clean_spaces_par());
-            s.spawn(|_| self.efinanceiras.clean_spaces_par());
+            s.spawn(|_| self.ctes.sanitize_par(collapse_spaces, clean_escapes));
+            s.spawn(|_| self.nfes.sanitize_par(collapse_spaces, clean_escapes));
+            s.spawn(|_| {
+                self.efinanceiras
+                    .sanitize_par(collapse_spaces, clean_escapes)
+            });
         });
     }
 

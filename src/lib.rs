@@ -9,7 +9,7 @@ src/
 ├── main.rs                  # Ponto de entrada (CLI Runner / Error Boundary)
 ├── lib.rs                   # Fachada pública e orquestração dos submódulos
 ├── error.rs                 # Definição global de erros (XmlParserError / XmlParserResult)
-├── xml_validation.rs        # Varredura SAX para detecção de tags não mapeadas (-k)
+├── xml_validation.rs        # Varredura SAX para detecção de tags não mapeadas (-C)
 ├── example_iso_8859_1.rs    # Testes de leitura e fallback ISO-8859-1
 ├── example_utf8.rs          # Testes de desserialização UTF-8
 ├── example_windows_1252.rs  # Testes de leitura e fallback Windows-1252

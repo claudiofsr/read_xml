@@ -271,17 +271,8 @@ fn is_ctrl_or_line_sep(c: char) -> bool {
     c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
 }
 
-/// Verifica em passada única (zero-allocation) se a string possui bordas com espaços,
-/// caracteres de controle ou separadores de linha Unicode.
 #[inline]
-fn needs_line_break_strip(s: &str) -> bool {
-    s.starts_with(is_ws_or_ctrl) || s.ends_with(is_ws_or_ctrl) || s.chars().any(is_ctrl_or_line_sep)
-}
-
-/// Verifica em passada única (zero-allocation) se a string possui bordas com espaços,
-/// caracteres de controle ou dois ou mais espaços consecutivos.
-#[inline]
-fn needs_space_collapse(s: &str) -> bool {
+fn needs_sanitize(s: &str, collapse_spaces: bool, clean_escapes: bool) -> bool {
     let mut prev_ws = false;
     let mut first = true;
     let mut last_ws = false;
@@ -291,7 +282,7 @@ fn needs_space_collapse(s: &str) -> bool {
             return true;
         }
         let is_ws = ch.is_whitespace();
-        if (first && is_ws) || (prev_ws && is_ws) {
+        if (first && is_ws) || (collapse_spaces && prev_ws && is_ws) {
             return true;
         }
         first = false;
@@ -300,29 +291,82 @@ fn needs_space_collapse(s: &str) -> bool {
     }
 
     last_ws
+        || (clean_escapes
+            && s.as_bytes()
+                .windows(2)
+                .any(|w| w[0] == b'\\' && matches!(w[1], b'n' | b'r' | b't')))
 }
 
-/// Remove quebras de linha (`\r\n`, `\r`, `\n`), tabulações (`\t`) e caracteres de controle
-/// em passada única, preservando múltiplos espaços internos.
-#[inline]
-pub fn strip_line_breaks(s: &str) -> String {
-    let trimmed = s.trim_matches(is_ws_or_ctrl);
-    if !trimmed.chars().any(is_ctrl_or_line_sep) {
-        return trimmed.to_string();
+/// Normaliza texto em passada única (`Cow::Borrowed` quando já limpo):
+/// - Sempre remove espaços/controles nas bordas e converte caracteres de controle
+///   (`\r\n`, `\r`, `\n`, `\t`, NUL, `\u{2028}`, `\u{2029}`) em espaço simples.
+/// - `clean_escapes`: converte escapes literais (`\r\n`, `\n`, `\r`, `\t`) em espaço simples.
+/// - `collapse_spaces`: colapsa 2+ espaços consecutivos em um único espaço.
+pub fn sanitize_str(
+    s: &str,
+    collapse_spaces: bool,
+    clean_escapes: bool,
+) -> std::borrow::Cow<'_, str> {
+    if !needs_sanitize(s, collapse_spaces, clean_escapes) {
+        return std::borrow::Cow::Borrowed(s);
     }
-    let mut out = String::with_capacity(trimmed.len());
-    let mut chars = trimmed.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\r' && chars.peek() == Some(&'\n') {
-            chars.next();
-            out.push(' ');
-        } else if is_ctrl_or_line_sep(ch) {
-            out.push(' ');
+
+    let mut out = String::with_capacity(s.len());
+    let mut pending_spaces: usize = 0;
+    let bytes = s.as_bytes();
+    let mut i = 0;
+
+    let push_space = |pending: &mut usize, empty: bool| {
+        if !empty {
+            *pending = if collapse_spaces { 1 } else { *pending + 1 };
+        }
+    };
+
+    while i < bytes.len() {
+        if clean_escapes && bytes[i] == b'\\' && i + 1 < bytes.len() {
+            if bytes[i + 1] == b'r'
+                && i + 3 < bytes.len()
+                && bytes[i + 2] == b'\\'
+                && bytes[i + 3] == b'n'
+            {
+                push_space(&mut pending_spaces, out.is_empty());
+                i += 4;
+                continue;
+            }
+            if matches!(bytes[i + 1], b'n' | b'r' | b't') {
+                push_space(&mut pending_spaces, out.is_empty());
+                i += 2;
+                continue;
+            }
+        }
+
+        let Some(ch) = s[i..].chars().next() else {
+            break;
+        };
+        i += ch.len_utf8();
+
+        if ch == '\r' && bytes.get(i) == Some(&b'\n') {
+            i += 1;
+            push_space(&mut pending_spaces, out.is_empty());
+        } else if is_ctrl_or_line_sep(ch) || is_ws_or_ctrl(ch) {
+            push_space(&mut pending_spaces, out.is_empty());
         } else {
+            for _ in 0..pending_spaces {
+                out.push(' ');
+            }
+            pending_spaces = 0;
             out.push(ch);
         }
     }
-    out
+
+    std::borrow::Cow::Owned(out)
+}
+
+/// Remove quebras de linha, tabulações e caracteres de controle em passada única,
+/// aparando bordas e preservando múltiplos espaços internos.
+#[inline]
+pub fn strip_line_breaks(s: &str) -> String {
+    sanitize_str(s, false, false).into_owned()
 }
 
 /// Normaliza uma chave fiscal ou identificador em caixa alta (padrão oficial SEFAZ/CNPJ alfanumérico),
@@ -368,90 +412,47 @@ pub fn extract_chave_from_id(id: Option<&str>, prefix: &str) -> Option<String> {
 
 /// Normalização textual em lote para campos e coleções de documentos fiscais.
 pub trait SanitizeText {
-    /// Remove quebras de linha, tabulações e espaços nas bordas, preservando múltiplos espaços internos.
-    fn strip_line_breaks(&mut self);
-
-    /// Remove quebras de linha, tabulações, espaços nas bordas e colapsa 2+ espaços em 1 espaço.
-    fn clean_spaces(&mut self);
+    /// Normaliza textos em passada única (`collapse_spaces`, `clean_escapes`).
+    fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool);
 }
 
 impl SanitizeText for String {
     #[inline]
-    fn strip_line_breaks(&mut self) {
-        if needs_line_break_strip(self) {
-            *self = strip_line_breaks(self);
-        }
-    }
-
-    #[inline]
-    fn clean_spaces(&mut self) {
-        if needs_space_collapse(self) {
-            let mut out = String::with_capacity(self.len());
-            let mut pending_space = false;
-            for ch in self.chars() {
-                if is_ws_or_ctrl(ch) || is_ctrl_or_line_sep(ch) {
-                    if !out.is_empty() {
-                        pending_space = true;
-                    }
-                } else {
-                    if pending_space {
-                        out.push(' ');
-                        pending_space = false;
-                    }
-                    out.push(ch);
-                }
-            }
-            *self = out;
+    fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
+        if let std::borrow::Cow::Owned(cleaned) = sanitize_str(self, collapse_spaces, clean_escapes)
+        {
+            *self = cleaned;
         }
     }
 }
 
 impl<T: SanitizeText> SanitizeText for Option<T> {
     #[inline]
-    fn strip_line_breaks(&mut self) {
+    fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
         if let Some(val) = self {
-            val.strip_line_breaks();
-        }
-    }
-
-    #[inline]
-    fn clean_spaces(&mut self) {
-        if let Some(val) = self {
-            val.clean_spaces();
+            val.sanitize(collapse_spaces, clean_escapes);
         }
     }
 }
 
 impl<T: SanitizeText> SanitizeText for Vec<T> {
     #[inline]
-    fn strip_line_breaks(&mut self) {
+    fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
         for item in self {
-            item.strip_line_breaks();
-        }
-    }
-
-    #[inline]
-    fn clean_spaces(&mut self) {
-        for item in self {
-            item.clean_spaces();
+            item.sanitize(collapse_spaces, clean_escapes);
         }
     }
 }
 
 /// Extensão paralela para normalização textual em lote sobre slices.
 pub trait SanitizeSliceExt {
-    fn strip_line_breaks_par(&mut self);
-    fn clean_spaces_par(&mut self);
+    fn sanitize_par(&mut self, collapse_spaces: bool, clean_escapes: bool);
 }
 
 impl<T: SanitizeText + Send> SanitizeSliceExt for [T] {
-    fn strip_line_breaks_par(&mut self) {
+    fn sanitize_par(&mut self, collapse_spaces: bool, clean_escapes: bool) {
         self.par_iter_mut()
-            .for_each(SanitizeText::strip_line_breaks);
-    }
-
-    fn clean_spaces_par(&mut self) {
-        self.par_iter_mut().for_each(SanitizeText::clean_spaces);
+            .for_each(|item| item.sanitize(collapse_spaces, clean_escapes));
     }
 }
 
@@ -460,12 +461,8 @@ impl<T: SanitizeText + Send> SanitizeSliceExt for [T] {
 macro_rules! impl_sanitize_text {
     ($ty:ty, $( $field:ident ),+ $(,)?) => {
         impl $crate::SanitizeText for $ty {
-            fn strip_line_breaks(&mut self) {
-                $( $crate::SanitizeText::strip_line_breaks(&mut self.$field); )+
-            }
-
-            fn clean_spaces(&mut self) {
-                $( $crate::SanitizeText::clean_spaces(&mut self.$field); )+
+            fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
+                $( $crate::SanitizeText::sanitize(&mut self.$field, collapse_spaces, clean_escapes); )+
             }
         }
     };
@@ -480,11 +477,11 @@ mod tests_sanitize_text {
         let raw = "  Linha 1\r\nLinha  2\tFim   ";
 
         let mut s1 = raw.to_string();
-        s1.strip_line_breaks();
+        s1.sanitize(false, false);
         assert_eq!(s1, "Linha 1 Linha  2 Fim");
 
         let mut s2 = raw.to_string();
-        s2.clean_spaces();
+        s2.sanitize(true, false);
         assert_eq!(s2, "Linha 1 Linha 2 Fim");
     }
 
@@ -494,8 +491,19 @@ mod tests_sanitize_text {
         assert_eq!(strip_line_breaks(raw), "Item A B   C");
 
         let mut collapsed = raw.to_string();
-        collapsed.clean_spaces();
+        collapsed.sanitize(true, false);
         assert_eq!(collapsed, "Item A B C");
+    }
+
+    #[test]
+    fn test_clean_literal_escapes_e_caminhos() {
+        let mut s = r"Base: 100\r\nPedido: 1\tObs\n".to_string();
+        s.sanitize(false, true);
+        assert_eq!(s, "Base: 100 Pedido: 1 Obs");
+
+        let mut caminho = r"C:\outros\arquivo.xml".to_string();
+        caminho.sanitize(false, true);
+        assert_eq!(caminho, r"C:\outros\arquivo.xml");
     }
 }
 

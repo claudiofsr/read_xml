@@ -374,10 +374,10 @@ macro_rules! receita_from_spill {
 }
 #[macro_export]
 macro_rules! receita_san {
-    ($v:expr, text, $m:ident) => {
-        $crate::SanitizeText::$m(&mut $v);
+    ($v:expr, text, $cs:expr, $ce:expr) => {
+        $crate::SanitizeText::sanitize(&mut $v, $cs, $ce);
     };
-    ($v:expr, $k:ident, $m:ident) => {{}};
+    ($v:expr, $k:ident, $cs:expr, $ce:expr) => {{}};
 }
 
 /// Fonte unica das 56 colunas: gera struct de saida, espelho binario,
@@ -407,8 +407,9 @@ macro_rules! receita_colunas {
             }
         }
         impl $crate::SanitizeText for InfoReceita {
-            fn strip_line_breaks(&mut self) { $( $crate::receita_san!(self.$f, $k, strip_line_breaks); )+ }
-            fn clean_spaces(&mut self) { $( $crate::receita_san!(self.$f, $k, clean_spaces); )+ }
+            fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
+                $( $crate::receita_san!(self.$f, $k, collapse_spaces, clean_escapes); )+
+            }
         }
         impl InfoExtension for InfoReceita {
             fn get_headers<'de>() -> &'static [&'static str]
@@ -546,15 +547,14 @@ pub fn cte_contrib_and_part(cte: &InfoCte) -> (String, String, String, String) {
 /// Contabiliza votos de nomes para canonicalização (usado pelo motor out-of-core).
 pub fn vote_cte_names(
     cte: &InfoCte,
-    clean_spaces: bool,
+    collapse_spaces: bool,
+    clean_escapes: bool,
     contrib_votes: &mut HashMap<String, HashMap<String, usize>>,
     part_votes: &mut HashMap<String, HashMap<String, usize>>,
 ) {
     let (contrib_doc, mut contrib_name, part_doc, mut part_name) = cte_contrib_and_part(cte);
-    if clean_spaces {
-        contrib_name.clean_spaces();
-        part_name.clean_spaces();
-    }
+    contrib_name.sanitize(collapse_spaces, clean_escapes);
+    part_name.sanitize(collapse_spaces, clean_escapes);
     if contrib_doc != ND && contrib_name != ND {
         *contrib_votes
             .entry(contrib_doc)
@@ -1597,9 +1597,9 @@ mod tests_receita {
             valor_total: ReceitaFloat::money(10.0),
             ..Default::default()
         };
-        r.strip_line_breaks();
+        r.sanitize(false, false);
         assert_eq!(r.cte_obs_gerais, "Linha 1 Linha  2 Fim");
-        r.clean_spaces();
+        r.sanitize(true, true);
         assert_eq!(r.cte_obs_gerais, "Linha 1 Linha 2 Fim");
         assert_eq!(r.crt.num(), Some(3));
         assert_eq!(r.valor_total.num(), Some(10.0));

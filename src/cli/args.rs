@@ -81,8 +81,8 @@ pub struct Arguments {
     pub buffer: bool,
 
     /// Collapse two or more consecutive spaces into a single space
-    #[arg(long("clean-spaces"), default_value_t = false)]
-    pub clean_spaces: bool,
+    #[arg(long("collapse-spaces"), default_value_t = false)]
+    pub collapse_spaces: bool,
 
     /// Write CSV (Comma Separated Values) files
     #[arg(
@@ -149,7 +149,7 @@ pub struct Arguments {
         long("filtro"),
         visible_alias("chaves"),
         required = false,
-        conflicts_with = "verificar_consistencia"
+        conflicts_with = "check"
     )]
     pub filtro: Option<PathBuf>,
 
@@ -198,6 +198,10 @@ pub struct Arguments {
         value_parser = clap::value_parser!(u64).range(900..)
     )]
     pub linhas: Option<u64>,
+
+    /// Keep literal escape sequences (`\n`, `\r`, `\t`) intact instead of replacing them with spaces
+    #[arg(short('k'), long("keep-escapes"), default_value_t = false)]
+    pub keep_escapes: bool,
 
     /// Set maximum depth to recursively search XML files
     ///
@@ -251,8 +255,8 @@ pub struct Arguments {
     pub time: bool,
 
     /// Verify XML tag consistency in .zip files and loose .xml files (without generating spreadsheets)
-    #[arg(short('k'), long("verificar-consistencia"), default_value_t = false)]
-    pub verificar_consistencia: bool,
+    #[arg(short('C'), long("check"), default_value_t = false)]
+    pub check: bool,
 
     /// Wipe (Clear) the terminal screen before processing XML files
     #[arg(short('w'), long("wipe_terminal"), default_value_t = false)]

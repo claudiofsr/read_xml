@@ -21,7 +21,7 @@ use read_xml::*;
     read-xml -catrb
 
     # Validar tags não mapeadas diretamente dentro dos .zip:
-    read-xml -k
+    read-xml -C
 */
 
 fn main() {
@@ -55,7 +55,7 @@ fn run(arguments: &Arguments) -> XmlParserResult<()> {
         return Ok(());
     }
 
-    if arguments.verificar_consistencia {
+    if arguments.check {
         verificar_inconsistencias(&xml_entries)?;
         if arguments.time {
             eprintln!("Elapsed time: {}", timer.get_elapsed_time());

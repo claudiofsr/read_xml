@@ -1,6 +1,6 @@
 # `read-xml`
 
-Motor de alta performance em Rust para leitura recursiva em streaming de documentos fiscais eletrônicos brasileiros (**NF-e**, **NFC-e**, **CT-e**, **GTV-e**, **CT-e Simplificado**, **CT-e OS**, **Eventos/Cancelamentos** e **e-Financeira**) diretamente dentro de arquivos `.zip` (inclusive `.zip` aninhados) e de arquivos `.xml` já descompactados, com correlação transitiva via grafo (`DSU` / *Union-Find*), exportação para **XLSX** / **CSV** (incluindo o layout de 56 colunas compatível com a Receita Federal), amostragem estratificada em streaming, auditoria de schemas (`-k`) e modo *out-of-core* (`-b`).
+Motor de alta performance em Rust para leitura recursiva em streaming de documentos fiscais eletrônicos brasileiros (**NF-e**, **NFC-e**, **CT-e**, **GTV-e**, **CT-e Simplificado**, **CT-e OS**, **Eventos/Cancelamentos** e **e-Financeira**) diretamente dentro de arquivos `.zip` (inclusive `.zip` aninhados) e de arquivos `.xml` já descompactados, com correlação transitiva via grafo (`DSU` / *Union-Find*), exportação para **XLSX** / **CSV** (incluindo o layout de 56 colunas compatível com a Receita Federal), amostragem estratificada em streaming, auditoria de schemas (`-C`) e modo *out-of-core* (`-b`).
 
 ---
 
@@ -64,7 +64,7 @@ vItem = vProd (se indTot != 0) - vDesc - vICMSDeson (se indDeduzDeson = 1)
   - **e-Financeira (SPED)**: `evtMovOpFin`, `evtMovOpFinAnual`, `loteEventos`, `loteEventosAssincrono` (v1.2.1 a v1.6.0 / ADE Cofis nº 17/2026).
 - **Tratamento robusto de encodings e caracteres**:
   - Detecção automática de BOM (`UTF-8`, `UTF-16LE`, `UTF-16BE`) e declaração XML (`UTF-8`, `ISO-8859-1`, `Windows-1252`), com *fallback* automático para `Windows-1252`.
-  - Sanitização de `\r\n`, `\r`, `\n` e `\t`, além de `--clean-spaces` para colapsar espaços múltiplos.
+  - Sanitização de `\r\n`, `\r`, `\n`, `\t`, caracteres de controle e sequências literais (`\n`, `\r`, `\t`) **ativa por padrão** (desativável para escapes literais via `--keep-escapes`), além de `--collapse-spaces` para colapsar espaços múltiplos.
   - Normalização canônica em **caixa alta (`A-Z0-9`)** para chaves de acesso de 44 caracteres e suporte completo a **CNPJ alfanumérico** (`format_cnpj_alnum`).
 - **Correlação bidirecional completa via Grafo `DSU` (`CteComponents` $O(V)$)**:
   - Calcula componentes conexas de CT-es e propaga correlações bidirecionais idênticas nos modos em memória e *out-of-core* (`CT-e <-> NF-e`, `CT-e <-> CT-e`, `NF-e <-> CT-e`, `NF-e <-> NF-e`), incluindo `NFref` (`refNFe`, `refNFeSig`, `refCTe`), `DFeReferenciado`, `gCompraGov/refDFeAnt`, `gPagAntecipado`/`pagAnt`, `gPgtoVinc`/`pgtoVinc` (`gMultaJuros/chCTeRef`) e `ferrov/trafMut/chCTeFerrOrigem`.
@@ -80,7 +80,7 @@ preservados como texto. Não há flag de formatação: o CSV emite literais num�
 
 - **Filtro por chaves de acesso (`-f` / `--filtro <ARQUIVO>`)**:
   - Retém em streaming apenas documentos cujas chaves de 44 caracteres constam no arquivo texto (incluindo `<rem><infNFe>` nos CT-es); com `-e`, lista as chaves ausentes em `stdout` (uma por linha, sem cabeçalho) e o balanço em `stderr`.
-- **Auditoria de consistência (`-k` / `--verificar-consistencia`)**:
+- **Auditoria de consistência (`-C` / `--check`)**:
   - Varredura SAX concorrente em streaming ($O(1)$ por XML validado) diretamente nos `.zip`s e `.xml`s soltos para identificar tags não mapeadas (1,3M+ XMLs validados em ~10s com ~16 MiB de RAM).
 
 ---
@@ -120,12 +120,13 @@ read-xml [OPTIONS]
 | `-r, --receita` | Converte saída de CT-e e NF-e para o layout de 56 colunas |
 | `-f, --filtro <ARQUIVO>` | Filtra documentos fiscais pelas chaves de 44 caracteres listadas em arquivo texto (alias: `--chaves`) |
 | `--diversos` | Com `-r`: usa `*DIVERSOS*` em CT-es e `<N/D>` em NF-es (compatível com extratos da Receita/ContÁgil) |
-| `--clean-spaces` | Colapsa dois ou mais espaços consecutivos em um único espaço |
+| `--collapse-spaces` | Colapsa dois ou mais espaços consecutivos em um único espaço |
+| `-k, --keep-escapes` | Mantém sequências literais (`\n`, `\r`, `\t`) intactas sem convertê-las em espaço (a limpeza é ativa por padrão) |
 | `-i, --itens <ITENS>` | Quantidade máxima de itens NCM/Tomador consolidados (padrão: `100`) |
 | `-l, --linhas <LINHAS>` | Gera arquivos `.txt` particionados (`nfes-00001.txt`, `ctes-00001.txt`) com até N chaves (`>= 900`) |
 | `-e, --exibir-chaves-nao-encontradas` | Exibe chaves referenciadas não encontradas; com `--filtro`, lista chaves ausentes do filtro em `stdout` |
 | `--exibir-correlacoes` | Exibe o mapa detalhado de correlações CT-e ↔ NF-e |
-| `-k, --verificar-consistencia` | Verifica tags XML não mapeadas nos `.zip`s e `.xml`s soltos (sem gerar planilhas) |
+| `-C, --check` | Verifica tags XML não mapeadas nos `.zip`s e `.xml`s soltos (sem gerar planilhas) |
 | `-s, --structure <XML>` | Infere e imprime struct Rust compatível com `serde` a partir de um XML |
 | `-n, --nodes <XML>` | Lista todos os caminhos e nós de um arquivo XML |
 | `-g, --generate <SHELL>` | Gera autocompletar para shell (`bash`, `elvish`, `fish`, `powershell`, `zsh`) |
@@ -138,10 +139,10 @@ read-xml [OPTIONS]
 ```bash
 # Processar todos os .zip e .xml em modo out-of-core gerando CSVs e XLSXs no layout de 56 colunas
 # exibindo todas as chaves correlacionadas (CT-es e NF-es)
-read-xml -ctrb --clean-spaces
+read-xml -ctrb --collapse-spaces
 
 # Reproduzir o padrão estrito da Receita/ContÁgil (*DIVERSOS* / <N/D>) apenas em CSV
-read-xml -catrb --diversos --clean-spaces
+read-xml -catrb --diversos --collapse-spaces
 
 # Filtrar documentos pelas chaves de 44 caracteres e salvar chaves ausentes em arquivo
 read-xml -catrb -f chaves_extraidas.txt -e > chaves_nao_encontradas.txt
@@ -150,7 +151,7 @@ read-xml -catrb -f chaves_extraidas.txt -e > chaves_nao_encontradas.txt
 read-xml -catrb --amostragem 1000 --maiores 800 --random 200 --seed 1973
 
 # Auditar tags XML não mapeadas diretamente nos arquivos .zip (1,3M+ XMLs com ~16 MiB de RAM)
-read-xml -k
+read-xml -C
 
 # Gerar struct Rust a partir de um XML de exemplo
 read-xml -s documento.xml > struct_gerada.rs
@@ -203,7 +204,7 @@ read_xml/
 ./scripts/atualizar_cfop.py
 ./scripts/atualizar_ncm.py
 
-# Verificar sincronismo entre structs XML e validador (-k)
+# Verificar sincronismo entre structs XML e validador (-C)
 ./scripts/gerar_validacao.py --check
 
 # Formatação, lint, testes e benchmarks
