@@ -8,12 +8,14 @@
 //! Atenção à semântica: `get_unique_id` (BTreeMap) mantém a ÚLTIMA ocorrência e ordena
 //! por id; `get_unique_v1`/`get_unique_v2` mantêm a PRIMEIRA e preservam a ordem original.
 //!
+//! Tempo e amostragem são controlados pela CLI (não fixados no código):
+//!   cargo bench --bench uniques -- --measurement-time 20 --warm-up-time 5
 //! cargo bench --bench uniques
 //! xdg-open target/criterion/report/index.html
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use read_xml::{UniqueIdentification, nfe::InfoNfe};
-use std::{hint::black_box, time::Duration};
+use std::hint::black_box;
 
 /// Chave de acesso fictícia de 44 dígitos (modelo 55). Nenhum dado real.
 fn chave_ficticia(n: u32) -> String {
@@ -61,9 +63,6 @@ fn benchmark_get_unique(c: &mut Criterion) {
     let ja_unico = notas_unicas();
 
     let mut grupo = c.benchmark_group("get_unique (InfoNfe de producao)");
-    grupo.warm_up_time(Duration::from_secs(3));
-    grupo.measurement_time(Duration::from_secs(10));
-    grupo.sample_size(100);
 
     // Entrada imutável: toda iteração mede exatamente o mesmo dataset.
     grupo.bench_function("com_duplicatas/get_unique_id (BTreeMap, producao)", |b| {

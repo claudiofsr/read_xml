@@ -1,13 +1,4 @@
-#![allow(dead_code)]
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct NotaFiscal {
-    pub emitente: String,
-    pub endereco: String,
-    pub observacao: String,
-}
+//! Testes de leitura e fallback ISO-8859-1 (módulo exclusivo de testes).
 
 #[cfg(test)]
 mod test_example_iso_8859_1 {

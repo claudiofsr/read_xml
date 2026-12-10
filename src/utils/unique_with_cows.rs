@@ -17,6 +17,16 @@ pub trait GetID<T> {
     fn get_id(&self) -> T;
 }
 
+/// Estratégia de produção: [`Self::get_unique_id`] (BTreeMap) — mantém a ÚLTIMA
+/// ocorrência de cada id e devolve em ordem ascendente de id, garantindo determinismo
+/// entre os motores em memória e out-of-core.
+///
+/// `get_unique_v1`/`get_unique_v2` são as alternativas medidas em `benches/uniques.rs`
+/// (first-wins, ordem original), mantidas como harness de comparação. Medição com
+/// `InfoNfe` real (~1 KiB/linha, 8–10 mil linhas, dez/2026): `get_unique_id` vence com
+/// duplicatas (~5,3 ms vs ~10,1/~13,2 ms) e sem duplicatas (~7,0 ms vs ~9,0 ms);
+/// `get_unique_v2` só vence quando a entrada já é única (~2,1 ms, zero clone).
+/// Trocar a estratégia em produção exigiria provar equivalência do last-wins.
 pub trait UniqueIdentification<T, Structure> {
     /// Get Structure with unique ID
     fn get_unique_id(&self) -> Vec<Structure>

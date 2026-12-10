@@ -1,13 +1,4 @@
-#![allow(dead_code)]
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct Fatura {
-    pub cliente: String,
-    pub descricao: String,
-    pub moeda: String,
-}
+//! Testes de leitura e fallback Windows-1252 (módulo exclusivo de testes).
 
 #[cfg(test)]
 mod test_example_windows_1252 {

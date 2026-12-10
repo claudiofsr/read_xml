@@ -127,7 +127,6 @@ opt-level = 1           # Use slightly better optimizations.
 # see the result:
 # chromium ~/Documents/Rust/projects/read_xml/target/criterion/report/index.html&
 criterion = { version = "0.8", features = ["html_reports"] }
-plotters = "0.3"
 tempfile = "3.27"
 
 [[bench]]
