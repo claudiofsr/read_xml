@@ -15,37 +15,77 @@ Os arquivos `.xml` autorizados são tratados como a **única fonte da verdade**:
 
 ---
 
-## Base Legal e Cálculo do Valor do Item / Valor Proporcional
+## Base Legal e Cálculo do Valor da Nota Proporcional
 
-Em conformidade com a legislação fiscal brasileira vigente em novembro de 2026:
+Em estrita conformidade com a legislação tributária brasileira vigente em **dezembro de 2026**:
 
 - **Lei Complementar nº 87/1996 (Lei Kandir, art. 13, § 1º)** — integra frete, seguro e demais despesas acessórias cobradas do destinatário na base da operação: https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp87.htm
 - **Lei nº 10.833/2003 (art. 1º, § 3º, V, "a")** — exclusão dos descontos incondicionais concedidos na nota fiscal: https://www.planalto.gov.br/ccivil_03/leis/2003/l10.833.htm
-- **Decreto nº 7.212/2010 (RIPI, art. 190, § 1º)** — o valor da operação compreende o preço do produto acrescido do frete e das demais despesas acessórias cobradas ou debitadas ao comprador: https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/decreto/d7212.htm
+- **Decreto nº 7.212/2010 (RIPI, art. 190, § 1º)** — o valor da operação compreende o preço do produto acrescido do frete, do IPI e das demais despesas acessórias cobradas ou debitadas ao comprador: https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/decreto/d7212.htm
 - **Ajuste SINIEF nº 07/2005 (CONFAZ)** — institui a NF-e e vincula o leiaute e as regras de validação ao Manual de Orientação do Contribuinte (MOC) e às Notas Técnicas publicadas no Portal Nacional: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/aj_007_05
 - **Lei Complementar nº 214/2025 (Planalto)** — institui o IBS, a CBS e o Imposto Seletivo (IS): https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm
-- **Decreto nº 12.955/2026 (Planalto)** — regulamenta a CBS: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d12955.htm
+- **Decreto nº 12.955/2026 (alterado até o Decreto nº 13.194/2026, de 02/12/2026 — Planalto)** e **Resolução CGIBS nº 6/2026 (alterada pela Resolução CGIBS nº 23/2026)** — regulamentam a CBS e o IBS, definindo a transição tributária e obrigações acessórias: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d12955.htm
 - **Ato Conjunto RFB/CGIBS nº 1/2025 (DOU)** — obrigações acessórias do IBS/CBS em 2026: https://www.in.gov.br/web/dou/-/ato-conjunto-rfb/cgibs-n-1-de-22-de-dezembro-de-2025-677624586
-- **Portal Nacional da NF-e — Notas Técnicas vigentes** (**NT 2023.004 v1.20** / Regra `W16-10`, **NT 2025.002-RTC v1.53** / `<det><vItem>` e Regra `VB01-10`, **NT 2026.008 v1.01**): https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=04BIflQt1aY=
+- **Ato Técnico Conjunto SUFIS/CGIBS nº 13/2026 (DOU 02/12/2026)** — aprova a vigência em produção para 14/12/2026 da **NT 2026.008 v1.02** (campos de valor líquido e manutenção de IBS/CBS/IS fora de `vProd`, e fora de `vItem`/`vNF` em 2025–2026).
+- **Portal Nacional da NF-e — Notas Técnicas vigentes** (**NT 2023.004 v1.20** / Regra `W16-10`, **NT 2025.002-RTC v1.53** / `<det><vItem>` e Regras `VB01-10` e `VB01-20`, **NT 2026.006 v1.02**, **NT 2026.008 v1.02**): https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=04BIflQt1aY=
 - **Portal Nacional da NF-e — Manuais (MOC 7.0)**: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=ndIjl+iEFdE=
 - **Portal do CT-e — Notas Técnicas**: https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=Y0nErnoZpsg=
 
-### Prioridade de Cálculo por Item (`Valor Total do Item (VB01-10)` e `Valor da Nota Proporcional`)
+### Fórmula Didática do `Valor da Nota Proporcional : NF Item (Todos) SOMA`
 
-1. **`<det><vItem>` (NT 2025.002-RTC / NT 2026.008 v1.01)**: utilizado diretamente quando informado no XML.
-2. **Fórmula oficial `VB01-10` / `W16-10` (NT 2023.004 v1.20)**:
+O valor exibido na coluna **`Valor da Nota Proporcional : NF Item (Todos) SOMA`** representa a participação efetiva de cada item (ou prestação) no **Valor Total do Documento Fiscal (`vNF` / `vTPrest`)**, e **não** o valor bruto isolado do produto (`vProd`).
 
-```text
-vItem = vProd (se indTot != 0) - vDesc - vICMSDeson (se indDeduzDeson = 1)
-      + vICMSST + vICMSMonoReten + vFCPST   [omitidos em tpOp = 2 / VB01-20]
-      + vFrete + vSeg + vOutro + vII + vIPI + vIPIDevol
-      + PISST (se indSomaPISST = 1) + COFINSST (se indSomaCOFINSST = 1)
-```
+#### 1. Regra por Tipo de Documento e Quantidade de Itens
 
-*(Nos anos de 2025 e 2026, `IBS`, `CBS` e `IS` não integram `vProd` nem somam em `vItem`/`vNF`, conforme Exceção 1 das NTs vigentes.)*
+- **CT-e / GTV-e / CT-e Simplificado / CT-e OS (Item único `1`)**: igual ao valor total da prestação (`<vPrest><vTPrest>`, `<total><vTPrest>` ou soma de `<detGTV><infEspecie><vEspecie>`).
+- **NF-e / NFC-e com 1 único item (`det.len() == 1`)**: igual ao valor total da nota (`<ICMSTot><vNF>` ou `<total><vNFTot>`), preservando exatamente o valor fiscal do documento.
+- **NF-e / NFC-e com múltiplos itens (`det.len() > 1`)**:
+  - **Linha sintética `Item 0` (totalizador)**: `Valor Total : NF (Todos) SOMA = vNF` e `Valor da Nota Proporcional : NF Item (Todos) SOMA = 0.00`.
+  - **Linhas dos itens `1..N`**: `Valor Total : NF (Todos) SOMA = 0.00` (para não duplicar o total da nota em somatórios por coluna) e `Valor da Nota Proporcional : NF Item (Todos) SOMA` calculado na ordem de prioridade abaixo.
 
-3. **Rateio proporcional a `vNF` (último recurso)**: aplicado apenas quando a soma dos itens diferir de `vNF` em mais de R$ 0,02 (por exemplo, acréscimos/descontos globais não discriminados em `<det>`).
+#### 2. Prioridade de Cálculo por Item (`Valor Total do Item (VB01-10)` e `Valor da Nota Proporcional`)
 
+1. **Prioridade 1 — Tag explícita `<det><vItem>` (`NT 2025.002-RTC v1.53` / `NT 2026.008 v1.02`)**: quando informada no XML do item, é utilizada diretamente.
+2. **Prioridade 2 — Fórmula oficial `VB01-10` / `W16-10` (`MOC 7.0` / `NT 2023.004 v1.20` / `NT 2025.002-RTC v1.53`)**:
+
+> `vItem = vProd (se indTot != 0) - vDesc - vICMSDeson (se indDeduzDeson = 1) + vICMSST + vICMSMonoReten + vFCPST [omitidos se veicProd/tpOp = 2] + vFrete + vSeg + vOutro + vII + vIPI + vIPIDevol + PISST/vPIS (se indSomaPISST = 1) + COFINSST/vCOFINS (se indSomaCOFINSST = 1)`
+
+3. **Prioridade 3 — Rateio proporcional a `vNF` (último recurso)**:
+   - Se `|Soma(vItem) - vNF| <= R$ 0,02`, adota-se o próprio `vItem` exato de cada item (sem distorção por arredondamento).
+   - Se houver diferença global superior a `R$ 0,02` (por exemplo, acréscimo ou desconto global em `<ICMSTot>` não rateado nos itens), calcula-se `vItem * (vNF / Soma(vItem))` (ou `vProd * (vNF / Soma(vProd))` caso `Soma(vItem) == 0`).
+
+#### 3. Composição Detalhada — Campos que Entram e Campos que Não Entram no Cálculo
+
+| Sinal / Regra | Campo / Tag XML no Item | Significado Fiscal | Fundamento Legal / NT |
+| :--- | :--- | :--- | :--- |
+| **`+`** (se `indTot != 0`) | `<det><prod><vProd>` e `<indTot>` | Valor bruto do produto/serviço; zerado se `indTot = 0` (brinde/remessa simbólica) | Ajuste SINIEF 07/2005; MOC 7.0 (Regra I17b / W07-10) |
+| **`-`** | `<det><prod><vDesc>` | Desconto incondicional concedido no item | Lei nº 10.833/2003, art. 1º, § 3º, V, "a"; W16-10 |
+| **`-`** (se `indDeduzDeson = 1`) | `<ICMS*><vICMSDeson>` e `<indDeduzDeson>` | ICMS desonerado somente quando dedutível do total da nota | NT 2023.004 v1.20 (W16-10 / VB01-10) |
+| **`+`** (se `tpOp != 2`) | `<ICMS*><vICMSST>` e `<veicProd><tpOp>` | ICMS-ST cobrado do destinatário (omitido em faturamento direto de veículos, `tpOp = 2`) | LC 87/1996; MOC 7.0 (W16-10 / VB01-20) |
+| **`+`** (se `tpOp != 2`) | `<ICMS15><vICMSMonoReten>` | ICMS monofásico próprio sujeito à retenção (combustíveis CST 15) | NT 2023.001 / NT 2025.002-RTC (VB01-10) |
+| **`+`** (se `tpOp != 2`) | `<ICMS*><vFCPST>` | Fundo de Combate à Pobreza retido por ST | NT 2016.002; MOC 7.0 (W16-10) |
+| **`+`** | `<det><prod><vFrete>` | Frete cobrado do destinatário e rateado no item | LC 87/1996, art. 13, § 1º; RIPI art. 190, § 1º |
+| **`+`** | `<det><prod><vSeg>` | Seguro cobrado do destinatário e rateado no item | LC 87/1996, art. 13, § 1º; RIPI art. 190, § 1º |
+| **`+`** | `<det><prod><vOutro>` | Outras despesas acessórias debitadas ao comprador | LC 87/1996, art. 13, § 1º; RIPI art. 190, § 1º |
+| **`+`** | `<imposto><II><vII>` | Imposto de Importação incidente no item | MOC 7.0 (W16-10 / VB01-10) |
+| **`+`** | `<imposto><IPI><IPITrib><vIPI>` | IPI destacado na nota (integra o valor total cobrado na operação) | Decreto nº 7.212/2010 (RIPI), art. 190, § 1º; W16-10 |
+| **`+`** | `<impostoDevol><IPI><vIPIDevol>` | IPI devolvido em notas de devolução | NT 2013.005; MOC 7.0 (W16-10) |
+| **`+`** (se `indSomaPISST = 1`) | `<PISST><vPIS>` e `<indSomaPISST>` | PIS-ST somente quando marcado para compor o total | NT 2020.005; W16-10 / VB01-10 |
+| **`+`** (se `indSomaCOFINSST = 1`) | `<COFINSST><vCOFINS>` e `<indSomaCOFINSST>` | COFINS-ST somente quando marcado para compor o total | NT 2020.005; W16-10 / VB01-10 |
+| **Não soma** | `<ICMS*><vICMS>`, `<vFCP>`, `<vFCPSTRet>`, `<ICMS61><vICMSMonoRet>` | Tributos já embutidos em `vProd` ou retidos em etapa anterior | Rejeição 610 / MOC 7.0 (W16-10) |
+| **Não soma (2025–2026)** | `<IBSCBS>` (`vIBS`, `vCBS`) e `<IS>` (`vIS`) | Exceção 1 de `VB01-10`: em 2025 e 2026 não integram `vProd`, `vItem` nem `vNF` | LC 214/2025; NT 2025.002-RTC v1.53; NT 2026.008 v1.02 |
+
+#### 4. Exemplo Numérico Didático (NF-e com IPI, Frete e Desconto)
+
+Considere uma NF-e fictícia com 2 itens e `vNF = R$ 1.240,00` no `<ICMSTot>`:
+
+- **Item 1**: `vProd = 1.000,00`, `vDesc = 50,00`, `vFrete = 30,00`, `vIPI = 100,00` -> `vItem = 1.000,00 - 50,00 + 30,00 + 100,00 = R$ 1.080,00`.
+- **Item 2**: `vProd = 160,00`, sem IPI/despesas -> `vItem = R$ 160,00`.
+- **Conferência**: `Soma(vItem) = 1.080,00 + 160,00 = R$ 1.240,00` (diferença para `vNF` = `R$ 0,00 <= R$ 0,02`).
+- **Resultado no CSV/XLSX (`-r`)**:
+  - `Item 0`: `Valor Total = 1240.00` | `Valor da Nota Proporcional = 0.00`
+  - `Item 1`: `Valor Total = 0.00` | `Valor da Nota Proporcional = 1080.00`
+  - `Item 2`: `Valor Total = 0.00` | `Valor da Nota Proporcional = 160.00`
 ---
 
 ## Principais Recursos
@@ -57,8 +97,8 @@ vItem = vProd (se indTot != 0) - vDesc - vICMSDeson (se indDeduzDeson = 1)
 - **Amostragem estratificada em streaming (`--amostragem`)**:
   - Memória $O(n)$ por tipo de documento fiscal (CT-e, NF-e completa com todos os seus itens e e-Financeira).
   - Combina **maiores valores** (`--maiores x`) e **amostragem aleatória uniforme disjunta** (`--random y`), com `--seed` determinística (FNV-1a 64-bit) para reprodutibilidade entre execuções e versões do compilador.
-- **Compatibilidade com leiautes oficiais vigentes (novembro de 2026)**:
-  - **NF-e / NFC-e**: v4.00, NT 2023.004 (`W16-10`, `indDeduzDeson`), NT 2024.003 (`agropecuario`), NT 2025.002 (`IBSCBS`, `IS`, `det/vItem`, `VB01-10`, monofásico Ad Rem / Ad Valorem, `gALCZFMCBS`, `cIndOp`, `DFeReferenciado`), NT 2026.006 (`gPgtoVinc`) e NT 2026.008 v1.01 (`vProdLiq`, `vProdLiqTot`, `ICMSPrevistoPagtoAntecip`).
+- **Compatibilidade com leiautes oficiais vigentes (dezembro de 2026)**:
+  - **NF-e / NFC-e**: v4.00, NT 2023.004 (`W16-10`, `indDeduzDeson`), NT 2024.003 (`agropecuario`), NT 2025.002 (`IBSCBS`, `IS`, `det/vItem`, `VB01-10`, monofásico Ad Rem / Ad Valorem, `gALCZFMCBS`, `cIndOp`, `DFeReferenciado`), NT 2026.006 v1.02 (`gPgtoVinc`) e NT 2026.008 v1.02 (`vUnComLiq`, `vProdLiq`, `vProdLiqTot`, `ICMSPrevistoPagtoAntecip`).
   - **CT-e**: v3.00 / v4.00 (`cteProc`, `CTe`), GTV-e mod. 64 (`GTVeProc`/`GTVe`), CT-e Simplificado (`cteSimpProc`/`CTeSimp`), CT-e OS mod. 67 (`cteOSProc`/`CTeOS`), NT 2026.001 (`pgtoVinc`), NT 2026.002 (`pagAnt`, `tpPagAnt`, `ISUFemit`), NT 2026.004 (`gMultaJuros/chCTeRef`, CNPJ alfanumérico) e `<dest><locEnt>` / `<rem><locColeta>`.
   - **Eventos e Cancelamentos**: `procEventoCTe`, `eventoCTe`, `procEventoNFe`, `evento`, `procCancCTe`, `procCancNFe`, incluindo homologação por `cStat` `101`, `135`, `136`, `151` e `155`, registro de passagem (`modalOutro`, `ctg`), comprovante de entrega (`evCECTe`) e pedidos de prorrogação sem falsos positivos.
   - **e-Financeira (SPED)**: `evtMovOpFin`, `evtMovOpFinAnual`, `loteEventos`, `loteEventosAssincrono` (v1.2.1 a v1.6.0 / ADE Cofis nº 17/2026).

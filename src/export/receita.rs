@@ -992,7 +992,6 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
     let dia_emissao = ReceitaDate::from_opt(first_nfe.data_emissao);
 
     let multi_item = chunk.len() > 1;
-    let sum_v_items: f64 = chunk.iter().filter_map(|it| it.v_item_total).sum();
     let total_vb01: f64 = chunk
         .iter()
         .map(|it| {
@@ -1044,28 +1043,19 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
                 + item.v_icms_st.unwrap_or(0.0))
             .max(0.0);
 
-            let valor_proporcional = match (item.valor_total_nfe, item.v_item_total) {
-                (Some(v_nf), _) if !multi_item => v_nf,
-                (Some(v_nf), Some(v_it)) if sum_v_items > 0.0 => {
-                    if (sum_v_items - v_nf).abs() <= 0.02 {
-                        v_it
-                    } else {
-                        v_it * (v_nf / sum_v_items)
-                    }
-                }
-                (None, Some(v_it)) => v_it,
-                (Some(v_nf), None) if total_vb01 > 0.0 => {
+            let item_base = item.v_item_total.unwrap_or(valor_item_vb01);
+            let valor_proporcional = match item.valor_total_nfe {
+                Some(v_nf) if !multi_item => v_nf,
+                Some(v_nf) if total_vb01 > 0.0 => {
                     if (total_vb01 - v_nf).abs() <= 0.02 {
-                        valor_item_vb01
+                        item_base
                     } else {
-                        valor_item_vb01 * (v_nf / total_vb01)
+                        item_base * (v_nf / total_vb01)
                     }
                 }
-                (Some(v_nf), _) if valor_total_itens > 0.0 => {
-                    valor_item * (v_nf / valor_total_itens)
-                }
-                (Some(v_nf), _) => v_nf,
-                (None, None) => valor_item_vb01,
+                Some(v_nf) if valor_total_itens > 0.0 => valor_item * (v_nf / valor_total_itens),
+                Some(v_nf) => v_nf,
+                None => item_base,
             };
 
             let numero_item = item.n_item.map_or_else(
@@ -1626,5 +1616,42 @@ mod tests_receita {
             "\"31/01/2024\""
         );
         assert_eq!(ReceitaDate::from_opt(None).as_naive_date(), None);
+    }
+
+    #[test]
+    fn test_nfe_multi_item_com_ipi_e_item_base_parcial() {
+        let base = InfoNfe {
+            emitente_cnpj: Some("11.111.111/0001-91".to_string()),
+            emitente_crt: Some(3),
+            nfe: Some("31240411111111000191550020000000011000000011".to_string()),
+            numero_da_nota: Some(1),
+            valor_total_nfe: Some(155.0),
+            valor_total_itens: Some(150.0),
+            ..Default::default()
+        };
+        let itens = [
+            InfoNfe {
+                n_item: Some(1),
+                cfop: Some(6101),
+                v_prod: Some(100.0),
+                v_ipi: Some(3.25),
+                v_item_total: Some(103.25),
+                ..base.clone()
+            },
+            InfoNfe {
+                n_item: Some(2),
+                cfop: Some(6101),
+                v_prod: Some(50.0),
+                v_ipi: Some(1.75),
+                v_item_total: None,
+                ..base
+            },
+        ];
+        let rows = nfes_to_receita(&itens, false);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].numero_item.num(), Some(0));
+        assert_eq!(rows[0].valor_total.num(), Some(155.0));
+        assert_eq!(rows[1].valor_nota_proporcional.num(), Some(103.25));
+        assert_eq!(rows[2].valor_nota_proporcional.num(), Some(51.75));
     }
 }

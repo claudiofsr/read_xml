@@ -893,6 +893,13 @@ impl Cte {
                     .into_iter()
                     .flat_map(InfCteNorm::get_sub_nfes),
             )
+            .chain(
+                inf_cte
+                    .into_iter()
+                    .flat_map(|inf| [&inf.destinatario, &inf.expedidor, &inf.recebedor])
+                    .flatten()
+                    .flat_map(Agente::get_nfes),
+            )
             .chain(ide_nfes)
             .collect();
 
@@ -1460,6 +1467,12 @@ impl CteSimp {
             .collect();
         if let Some(sub) = inf.and_then(|i| i.inf_cte_sub.as_ref()) {
             nfes_vinculados.extend(sub.get_nfes());
+        }
+        if let Some(aquav) = inf
+            .and_then(|i| i.inf_modal.as_ref())
+            .and_then(|m| m.aquav.as_ref())
+        {
+            nfes_vinculados.extend(aquav.get_chaves_de_nfes());
         }
         nfes_vinculados.extend(ide_nfes);
 
@@ -2455,5 +2468,36 @@ mod tests_gtve_and_cte_simp {
             info.nfes_vinculados[0],
             "35250522222222000191550010000000011000000011"
         );
+    }
+
+    #[test]
+    fn test_cte_aquav_det_cont_inf_doc_inf_nfe() {
+        let nfe_key = "13240211111111000191550440000093021000009302";
+        let cte_key = "13240222222222000191570810000261161000026116";
+        let xml = format!(
+            r###"<cteProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/cte">
+<CTe><infCte Id="CTe{cte_key}" versao="4.00">
+<ide><CFOP>6351</CFOP><nCT>26116</nCT><serie>81</serie><dhEmi>2024-02-27T20:10:07-04:00</dhEmi><UFIni>AM</UFIni><xMunIni>MANAUS</xMunIni><UFFim>SP</UFFim><xMunFim>GUARUJA</xMunFim><toma3><toma>3</toma></toma3></ide>
+<emit><CNPJ>22222222000191</CNPJ><xNome>NAVEGACAO MODELO LTDA</xNome><CRT>3</CRT></emit>
+<rem><CNPJ>11111111000191</CNPJ><xNome>REMETENTE MODELO LTDA</xNome></rem>
+<dest><CNPJ>33333333000191</CNPJ><xNome>DESTINATARIO MODELO LTDA</xNome></dest>
+<vPrest><vTPrest>411.61</vTPrest><vRec>411.61</vRec></vPrest>
+<imp><ICMS><ICMS40><CST>40</CST></ICMS40></ICMS></imp>
+<infCTeNorm>
+<infCarga><vCarga>1000.00</vCarga><proPred>ELETRONICOS</proPred></infCarga>
+<infModal versaoModal="4.00"><aquav><vPrest>411.61</vPrest><vAFRMM>0.00</vAFRMM><xNavio>NAVIO EXEMPLO</xNavio><nViag>10</nViag><direc>N</direc><tpNav>0</tpNav><detCont><nCont>CONT0001</nCont><infDoc><infNFe><chave>{nfe_key}</chave><unidRat>1.00</unidRat></infNFe></infDoc></detCont></aquav></infModal>
+</infCTeNorm>
+</infCte></CTe>
+<protCTe versao="4.00"><infProt><chCTe>{cte_key}</chCTe><cStat>100</cStat></infProt></protCTe>
+</cteProc>"###,
+        );
+
+        assert!(crate::obter_tags_nao_mapeadas_bytes(xml.as_bytes()).is_none());
+        let proc: CteProc = from_str(&xml).expect("parse CT-e aquav detCont/infDoc");
+        let info = proc.get_info();
+        assert_eq!(info.nfes_vinculados, vec![nfe_key.to_string()]);
+        assert_eq!(info.get_correlated_nfes(), vec![nfe_key.to_string()]);
+        let rec = crate::ctes_to_receita(&[info], false);
+        assert_eq!(rec[0].inf_nfe_chave, nfe_key);
     }
 }

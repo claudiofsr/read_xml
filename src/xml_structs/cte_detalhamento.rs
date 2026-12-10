@@ -220,12 +220,20 @@ impl InfCteNorm {
         }
     }
 
-    /// Obtém as chaves de acesso das NF-es associadas aos documentos transportados.
+    /// Obtém as chaves de acesso das NF-es associadas aos documentos transportados
+    /// (incluindo `<infModal><aquav><detCont><infDoc><infNFe>`).
     pub fn get_info_de_documentos(&self) -> Vec<String> {
-        match self.inf_doc.as_ref() {
-            Some(info) => info.get_chaves_de_nfes(),
-            None => Vec::new(),
-        }
+        self.inf_doc
+            .iter()
+            .flat_map(InfDoc::get_chaves_de_nfes)
+            .chain(
+                self.inf_modal
+                    .as_ref()
+                    .and_then(|m| m.aquav.as_ref())
+                    .into_iter()
+                    .flat_map(Aquav::get_chaves_de_nfes),
+            )
+            .collect()
     }
 
     /// Obtém as chaves de CT-es referenciadas em `<infCteSub>`.
@@ -647,6 +655,10 @@ pub struct InfNf {
     /// Valor do tributo de substituição fiscal.
     #[serde(rename = "vST", default)]
     pub v_st: Option<String>,
+
+    /// Unidade de medida rateada no container (`unidRat`).
+    #[serde(rename = "unidRat", default)]
+    pub unid_rat: Option<String>,
 }
 
 /// Unidade de carga associada a Notas Fiscais físicas (`<infUnidCarga>`).
@@ -787,6 +799,10 @@ pub struct InfNfe {
     /// Unidades de transporte acopladas às notas eletrônicas.
     #[serde(rename = "infUnidTransp", default)]
     pub inf_unid_transp: Option<Vec<UnidadeTransp>>,
+
+    /// Unidade de medida rateada no container (`unidRat`).
+    #[serde(rename = "unidRat", default)]
+    pub unid_rat: Option<String>,
 }
 
 /// Unidades de carga vinculadas a Notas Fiscais Eletrônicas (`<infUnidCarga>`).
@@ -1309,6 +1325,20 @@ pub struct DetCont {
     pub n_cont: Option<String>,
     #[serde(rename = "lacre", default)]
     pub lacre: Option<Vec<LacreAquav>>,
+    #[serde(rename = "infDoc", default)]
+    pub inf_doc: Option<Vec<InfDoc>>,
+}
+
+impl Aquav {
+    /// Extrai as chaves de NF-e declaradas em `<detCont><infDoc><infNFe>`.
+    pub fn get_chaves_de_nfes(&self) -> Vec<String> {
+        self.det_cont
+            .iter()
+            .flatten()
+            .flat_map(|dc| dc.inf_doc.iter().flatten())
+            .flat_map(InfDoc::get_chaves_de_nfes)
+            .collect()
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
