@@ -134,9 +134,6 @@ tempfile = "3.27"
 name = "uniques"
 harness = false
 
-[[bench]]
-name = "expand_ctes"
-harness = false
 
 # cargo bench --bench expand_ctes
 # xdg-open target/criterion/report/index.html
