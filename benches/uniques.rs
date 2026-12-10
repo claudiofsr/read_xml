@@ -1,158 +1,92 @@
-#![allow(dead_code)]
-use criterion::{Criterion, criterion_group, criterion_main};
-use rayon::prelude::*;
-use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    hint::black_box,
-};
+//! Benchmark das estratégias reais de deduplicação (`UniqueIdentification`) sobre
+//! `InfoNfe` de produção — sem tipos locais e sem mutar a entrada.
+//!
+//! Correção do bench anterior: o `get_unique_v1` local usava `Vec::retain`, deduplicando
+//! o dataset na primeira iteração; as demais mediam um vetor menor, invalidando a
+//! comparação. Aqui todas as arms recebem `&[InfoNfe]` imutável.
+//!
+//! Atenção à semântica: `get_unique_id` (BTreeMap) mantém a ÚLTIMA ocorrência e ordena
+//! por id; `get_unique_v1`/`get_unique_v2` mantêm a PRIMEIRA e preservam a ordem original.
+//!
+//! cargo bench --bench uniques
+//! xdg-open target/criterion/report/index.html
 
-#[derive(Debug, Clone)]
-struct Element {
-    chave: Option<String>,
-    n_item: Option<u32>,
-    ncm: String,
-    value: f64,
+use criterion::{Criterion, criterion_group, criterion_main};
+use read_xml::{UniqueIdentification, nfe::InfoNfe};
+use std::{hint::black_box, time::Duration};
+
+/// Chave de acesso fictícia de 44 dígitos (modelo 55). Nenhum dado real.
+fn chave_ficticia(n: u32) -> String {
+    format!("3524010000000000010055{n:022}")
 }
 
-impl Element {
-    fn get_id(&self) -> Option<(String, u32)> {
-        if let (Some(nfe), Some(n_item)) = (&self.chave, self.n_item) {
-            Some((nfe.clone(), n_item))
-        } else {
-            None
-        }
+fn item(chave: &str, n_item: u32) -> InfoNfe {
+    InfoNfe {
+        nfe: Some(chave.to_string()),
+        n_item: Some(n_item),
+        numero_de_itens: 2,
+        doc_tipo: "NFe".to_string(),
+        emitente_cnpj: Some("00.000.000/0001-00".to_string()),
+        emitente_nome: Some("EMPRESA FICTICIA LTDA".to_string()),
+        descricao: Some("PRODUTO FICTICIO".to_string()),
+        ncm: Some("84713019".to_string()),
+        v_prod: Some(100.0),
+        ..Default::default()
     }
 }
 
-/// HashSet + Retain
-fn get_unique_v1(elements: &mut Vec<Element>) -> Vec<Element> {
-    let mut unique = HashSet::new();
-    elements.retain(|element| unique.insert(element.get_id()));
-    elements.clone()
+/// 4.000 notas x 2 itens = 8.000 linhas, todas com id único.
+fn notas_unicas() -> Vec<InfoNfe> {
+    let mut linhas = Vec::with_capacity(8_000);
+    for doc in 0..4_000u32 {
+        let chave = chave_ficticia(doc);
+        for n_item in 1..=2u32 {
+            linhas.push(item(&chave, n_item));
+        }
+    }
+    linhas
 }
 
-/// HashSet + Filter
-fn get_unique_v2(elements: &[Element]) -> Vec<Element> {
-    let mut unique = HashSet::new();
-    elements
-        .iter()
-        .filter(|element| unique.insert(element.get_id()))
-        .cloned()
-        .collect::<Vec<Element>>()
-}
-
-/// Map + HashMap
-fn get_unique_v3(elements: &[Element]) -> Vec<Element> {
-    elements
-        .iter()
-        .map(|elem| (elem.get_id(), elem))
-        .collect::<HashMap<_, _>>() // único
-        .into_values()
-        .cloned()
-        .collect::<Vec<Element>>()
-}
-
-/// Map + BTreeMap
-fn get_unique_v4(elements: &[Element]) -> Vec<Element> {
-    elements
-        .iter()
-        .map(|elem| (elem.get_id(), elem))
-        .collect::<BTreeMap<_, _>>() // único ordenado
-        .into_values()
-        .cloned()
-        .collect::<Vec<Element>>()
-}
-
-/// Map + HashMap + Rayon
-fn get_unique_v5(elements: &[Element]) -> Vec<Element> {
-    elements
-        .par_iter()
-        .map(|elem| (elem.get_id(), elem))
-        .collect::<HashMap<_, _>>() // único
-        .into_values()
-        .cloned()
-        .collect::<Vec<Element>>()
-}
-
-/// Map + BTreeMap + Rayon
-fn get_unique_v6(elements: &[Element]) -> Vec<Element> {
-    elements
-        .par_iter()
-        .map(|elem| (elem.get_id(), elem))
-        .collect::<BTreeMap<_, _>>() // único ordenado
-        .into_values()
-        .cloned()
-        .collect::<Vec<Element>>()
+/// 8.000 linhas únicas + 2.000 duplicatas exatas (mesma chave e mesmo item).
+fn notas_com_duplicatas() -> Vec<InfoNfe> {
+    let mut linhas = notas_unicas();
+    for doc in 0..2_000u32 {
+        linhas.push(item(&chave_ficticia(doc), 1));
+    }
+    linhas
 }
 
 fn benchmark_get_unique(c: &mut Criterion) {
-    let element1 = Element {
-        chave: Some("12abc345".to_string()),
-        n_item: Some(1),
-        ncm: "123.456.789".to_string(),
-        value: 2.45,
-    };
+    let com_duplicatas = notas_com_duplicatas();
+    let ja_unico = notas_unicas();
 
-    let element2 = Element {
-        chave: Some("12abc345".to_string()),
-        n_item: Some(2),
-        ncm: "123.456.789".to_string(),
-        value: 67.9,
-    };
+    let mut grupo = c.benchmark_group("get_unique (InfoNfe de producao)");
+    grupo.warm_up_time(Duration::from_secs(3));
+    grupo.measurement_time(Duration::from_secs(10));
+    grupo.sample_size(100);
 
-    let mut elements = Vec::new();
-
-    for element in [element1, element2] {
-        for index in 0..10_000 {
-            let mut elem = element.clone();
-            elem.n_item = Some(index);
-            elements.push(elem);
-        }
-    }
-
-    let mut group = c.benchmark_group("Get Unique");
-
-    group.warm_up_time(std::time::Duration::from_secs(10));
-    group.measurement_time(std::time::Duration::from_secs(60));
-    group.sample_size(10_000);
-
-    group.bench_function("HashSet + Retain", |b| {
-        b.iter(|| {
-            let _unique = black_box(get_unique_v1(&mut elements));
-        })
+    // Entrada imutável: toda iteração mede exatamente o mesmo dataset.
+    grupo.bench_function("com_duplicatas/get_unique_id (BTreeMap, producao)", |b| {
+        b.iter(|| black_box(com_duplicatas.get_unique_id()))
+    });
+    grupo.bench_function("com_duplicatas/get_unique_v1 (HashSet)", |b| {
+        b.iter(|| black_box(com_duplicatas.get_unique_v1()))
+    });
+    grupo.bench_function("com_duplicatas/get_unique_v2 (Cow)", |b| {
+        b.iter(|| black_box(com_duplicatas.get_unique_v2()))
     });
 
-    group.bench_function("HashSet + Filter", |b| {
-        b.iter(|| {
-            let _unique = black_box(get_unique_v2(&elements));
-        })
+    grupo.bench_function("ja_unico/get_unique_id (BTreeMap, producao)", |b| {
+        b.iter(|| black_box(ja_unico.get_unique_id()))
+    });
+    grupo.bench_function("ja_unico/get_unique_v1 (HashSet)", |b| {
+        b.iter(|| black_box(ja_unico.get_unique_v1()))
+    });
+    grupo.bench_function("ja_unico/get_unique_v2 (Cow, zero clone)", |b| {
+        b.iter(|| black_box(ja_unico.get_unique_v2()))
     });
 
-    group.bench_function("Map + HashMap", |b| {
-        b.iter(|| {
-            let _unique = black_box(get_unique_v3(&elements));
-        })
-    });
-
-    group.bench_function("Map + BTreeMap", |b| {
-        b.iter(|| {
-            let _unique = black_box(get_unique_v4(&elements));
-        })
-    });
-
-    group.bench_function("Map + HashMap + Rayon", |b| {
-        b.iter(|| {
-            let _unique = black_box(get_unique_v5(&elements));
-        })
-    });
-
-    group.bench_function("Map + BTreeMap + Rayon", |b| {
-        b.iter(|| {
-            let _unique = black_box(get_unique_v6(&elements));
-        })
-    });
-
-    group.finish();
+    grupo.finish();
 }
 
 criterion_group!(benches, benchmark_get_unique);

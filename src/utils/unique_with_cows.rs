@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 use std::{
     borrow::Cow,
     collections::{BTreeMap, HashSet},
@@ -92,44 +91,6 @@ impl<T, Structure> UniqueIdentification<T, Structure> for [Structure] {
     }
 }
 
-pub fn get_unique_v1<T, Structure>(elements: &[Structure]) -> Vec<Structure>
-where
-    Structure: GetID<T> + Clone,
-    T: Eq + Hash,
-{
-    let mut unique = HashSet::new();
-    elements
-        .iter()
-        .filter(|element| unique.insert(element.get_id()))
-        .cloned()
-        .collect::<Vec<Structure>>()
-}
-
-pub fn get_unique_v2<T, Structure>(elements: &'_ [Structure]) -> Cow<'_, [Structure]>
-where
-    Structure: GetID<T> + Clone + Debug,
-    T: Eq + Hash,
-{
-    let mut seen = HashSet::new();
-    for element in elements {
-        //print!("element: {element:?}");
-        if !seen.insert(element.get_id()) {
-            //println!(" <-- Duplicated element\n");
-            let mut unique = HashSet::new();
-            return Cow::Owned(
-                elements
-                    .iter()
-                    .filter(|element| unique.insert(element.get_id()))
-                    .cloned()
-                    .collect::<Vec<Structure>>(),
-            );
-        }
-        //println!();
-    }
-    //println!("Unique -> Borrowed\n");
-    Cow::Borrowed(elements)
-}
-
 #[cfg(test)]
 mod clone_on_write {
     use super::*;
@@ -187,5 +148,56 @@ mod clone_on_write {
         assert_eq!(unique_v1, [&element1, &element2]);
         assert_eq!(unique_v1, unique_v2);
         assert_eq!(*unique_v1, *unique_v3);
+    }
+
+    /// Regressão: nenhuma estratégia muta a entrada. O bench antigo usava `retain`
+    /// e deduplicava o dataset na 1ª iteração, invalidando todas as medições seguintes.
+    #[test]
+    fn dedup_nao_muta_a_entrada_e_concorda_no_total() {
+        let a = Element {
+            chave: Some("12abc345".to_string()),
+            n_item: Some(1),
+            ncm: "123.456.789".to_string(),
+            value: 2.45,
+        };
+        let b = Element {
+            chave: Some("12abc345".to_string()),
+            n_item: Some(2),
+            ncm: "123.456.789".to_string(),
+            value: 67.9,
+        };
+        let elements: Vec<&Element> = vec![&a, &b, &a, &b, &a];
+        let antes = elements.clone();
+
+        let por_id = elements.get_unique_id();
+        let por_hash = elements.get_unique_v1();
+        let cow = elements.get_unique_v2();
+
+        assert_eq!(
+            elements, antes,
+            "a entrada não pode ser alterada pelo dedup"
+        );
+        assert_eq!(por_id.len(), 2);
+        assert_eq!(por_hash.len(), 2);
+        assert_eq!(cow.len(), 2);
+    }
+
+    /// Regressão: sem duplicatas, `get_unique_v2` devolve `Cow::Borrowed` (zero clones).
+    #[test]
+    fn get_unique_v2_e_borrowed_quando_ja_unico() {
+        let a = Element {
+            chave: Some("12abc345".to_string()),
+            n_item: Some(1),
+            ncm: "123.456.789".to_string(),
+            value: 2.45,
+        };
+        let b = Element {
+            chave: Some("12abc345".to_string()),
+            n_item: Some(2),
+            ncm: "123.456.789".to_string(),
+            value: 67.9,
+        };
+        let elements: Vec<&Element> = vec![&a, &b];
+        assert!(matches!(elements.get_unique_v2(), Cow::Borrowed(_)));
     }
 }
