@@ -18,3 +18,4 @@ pub mod nfe_detalhamento;
 pub mod nfe_evento;
 pub mod pagamento;
 pub mod ret_evento;
+pub mod tomador;

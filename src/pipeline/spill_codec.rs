@@ -18,6 +18,7 @@ use std::{
 use crate::{
     RECEITA_ND, SpillReceita, XmlParserError, XmlParserResult, cmp_info_cte, cmp_info_efin,
     cmp_info_nfe, cte::InfoCte, efinanceira::InfoEFinanceira, nfe::InfoNfe,
+    xml_structs::tomador::CodigoTomador,
 };
 
 pub const NUM_SHARDS: usize = 64;
@@ -395,6 +396,7 @@ pub struct SpillCte {
     pub tomador_ender_municipio: Option<String>,
     pub tomador_ender_estado: Option<String>,
     pub tomador_codigo: Option<u8>,
+    pub tomador_igual_emitente: bool,
     pub cte: Option<String>,
     pub doc_tipo: String,
     pub cancelado: Option<String>,
@@ -474,7 +476,8 @@ impl From<InfoCte> for SpillCte {
             tomador_fantasia: c.tomador_fantasia,
             tomador_ender_municipio: c.tomador_ender_municipio,
             tomador_ender_estado: c.tomador_ender_estado,
-            tomador_codigo: c.tomador_codigo,
+            tomador_codigo: c.tomador_codigo.map(|cod| cod as u8),
+            tomador_igual_emitente: c.tomador_igual_emitente,
             cte: c.cte,
             doc_tipo: c.doc_tipo,
             cancelado: c.cancelado,
@@ -556,7 +559,10 @@ impl From<SpillCte> for InfoCte {
             tomador_fantasia: c.tomador_fantasia,
             tomador_ender_municipio: c.tomador_ender_municipio,
             tomador_ender_estado: c.tomador_ender_estado,
-            tomador_codigo: c.tomador_codigo,
+            tomador_codigo: c
+                .tomador_codigo
+                .and_then(|n| CodigoTomador::try_from(n).ok()),
+            tomador_igual_emitente: c.tomador_igual_emitente,
             cte: c.cte,
             doc_tipo: c.doc_tipo,
             cancelado: c.cancelado,
@@ -946,7 +952,8 @@ mod tests_spill_order {
         let cte = InfoCte {
             cte: Some("35260211111111000191570010000000011000000011".to_string()),
             data_emissao: d,
-            tomador_codigo: Some(3),
+            tomador_codigo: Some(CodigoTomador::Destinatario),
+            tomador_igual_emitente: true,
             valor_total: Some(123.45),
             nfes: vec!["35260222222222000191550010000000101000000101".to_string()],
             ..Default::default()
@@ -955,7 +962,8 @@ mod tests_spill_order {
         let back_cte = InfoCte::from(postcard::from_bytes::<SpillCte>(&b_cte).unwrap());
         assert_eq!(back_cte.cte, cte.cte);
         assert_eq!(back_cte.data_emissao, d);
-        assert_eq!(back_cte.tomador_codigo, Some(3));
+        assert_eq!(back_cte.tomador_codigo, Some(CodigoTomador::Destinatario));
+        assert!(back_cte.tomador_igual_emitente);
         assert_eq!(back_cte.nfes, cte.nfes);
 
         let nfe = InfoNfe {

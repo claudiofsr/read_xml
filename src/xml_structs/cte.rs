@@ -34,7 +34,7 @@
 use chrono::NaiveDate;
 use claudiofsr_lib::{BTreeSetExtension, UniqueElements as _};
 use rust_xlsxwriter::serialize_option_datetime_to_excel;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeSet;
 use struct_iterable::Iterable;
 
@@ -51,6 +51,7 @@ use crate::{
         endereco::{Endereco, EnderecoExtension},
         impostos::{Ibscbs, Ibscbstot, Imposto},
         integrated_dev_env::Ide,
+        tomador::{CodigoTomador, DocsParticipante, PapeisTomador, resolver_tomador},
     },
 };
 
@@ -255,9 +256,14 @@ pub struct InfoCte {
     #[serde(
         rename = "Responsável pelo pagamento do Transporte: Tomador",
         serialize_with = "serialize_tomador_do_servico",
+        deserialize_with = "deserialize_tomador_do_servico",
         default
     )]
-    pub tomador_codigo: Option<u8>,
+    pub tomador_codigo: Option<CodigoTomador>,
+
+    /// Auditoria (art. 340 ANTT 5.848/2019): tomador == emitente, sem papel 0..3.
+    #[serde(rename = "Tomador igual ao Emitente (auditoria)", default)]
+    pub tomador_igual_emitente: bool,
 
     /// Chave de acesso única do CT-e (44 dígitos).
     #[serde(rename = "Chave do Documento Fiscal", default)]
@@ -488,53 +494,53 @@ impl InfoCte {
             .get_not_empty()
     }
 
-    /// Infere o código do Tomador apenas quando ausente no XML, preservando o código explícito
-    /// (ex.: `4` = Outros/Terceiro mesmo quando o CNPJ base coincide com outro participante).
-    pub fn corrigir_codigo_do_tomador(&mut self) {
-        if self.tomador_codigo.is_some() {
-            return;
-        }
-
-        let Some(base_toma) = Self::get_base_doc(&self.tomador_cnpj, &self.tomador_cpf) else {
-            return;
-        };
-
-        for (codigo, opt_base_agente) in [
-            (
-                0,
-                Self::get_base_doc(&self.remetente_cnpj, &self.remetente_cpf),
-            ),
-            (
-                1,
-                Self::get_base_doc(&self.expedidor_cnpj, &self.expedidor_cpf),
-            ),
-            (
-                2,
-                Self::get_base_doc(&self.recebedor_cnpj, &self.recebedor_cpf),
-            ),
-            (
-                3,
-                Self::get_base_doc(&self.destinatario_cnpj, &self.destinatario_cpf),
-            ),
-        ] {
-            if opt_base_agente.as_deref() == Some(base_toma.as_str()) {
-                self.tomador_codigo = Some(codigo);
-                return;
+    fn papeis_tomador(&self) -> PapeisTomador<'_> {
+        fn doc<'a>(cnpj: &'a Option<String>, cpf: &'a Option<String>) -> DocsParticipante<'a> {
+            DocsParticipante {
+                cnpj: cnpj.as_deref(),
+                cpf: cpf.as_deref(),
             }
         }
+        PapeisTomador {
+            emitente: doc(&self.emitente_cnpj, &self.emitente_cpf),
+            remetente: doc(&self.remetente_cnpj, &self.remetente_cpf),
+            expedidor: doc(&self.expedidor_cnpj, &self.expedidor_cpf),
+            recebedor: doc(&self.recebedor_cnpj, &self.recebedor_cpf),
+            destinatario: doc(&self.destinatario_cnpj, &self.destinatario_cpf),
+            tomador: doc(&self.tomador_cnpj, &self.tomador_cpf),
+        }
+    }
 
-        self.tomador_codigo = Some(4);
+    /// Resolve o papel do tomador quando o XML não o declara, preservando o código explícito, e marca a auditoria.
+    pub fn aplicar_tomador(&mut self) {
+        let papeis = self.papeis_tomador();
+        let toma4_explicito = self.tomador_cnpj.is_some() || self.tomador_cpf.is_some();
+        let resultado = resolver_tomador(&papeis, toma4_explicito);
+        if self.tomador_codigo.is_none() {
+            self.tomador_codigo = resultado.tomador_codigo;
+        }
+        self.tomador_igual_emitente = resultado.alerta.is_some();
     }
 
     /// Retorna o CNPJ ou CPF base inferido correspondente ao tomador após correção de papéis.
     pub fn get_cnpj_cpf_base_do_tomador(&self) -> Option<String> {
         match self.tomador_codigo {
-            Some(0) => Self::get_base_doc(&self.remetente_cnpj, &self.remetente_cpf),
-            Some(1) => Self::get_base_doc(&self.expedidor_cnpj, &self.expedidor_cpf),
-            Some(2) => Self::get_base_doc(&self.recebedor_cnpj, &self.recebedor_cpf),
-            Some(3) => Self::get_base_doc(&self.destinatario_cnpj, &self.destinatario_cpf),
-            Some(4) => Self::get_base_doc(&self.tomador_cnpj, &self.tomador_cpf),
-            _ => None,
+            Some(CodigoTomador::Remetente) => {
+                Self::get_base_doc(&self.remetente_cnpj, &self.remetente_cpf)
+            }
+            Some(CodigoTomador::Expedidor) => {
+                Self::get_base_doc(&self.expedidor_cnpj, &self.expedidor_cpf)
+            }
+            Some(CodigoTomador::Recebedor) => {
+                Self::get_base_doc(&self.recebedor_cnpj, &self.recebedor_cpf)
+            }
+            Some(CodigoTomador::Destinatario) => {
+                Self::get_base_doc(&self.destinatario_cnpj, &self.destinatario_cpf)
+            }
+            Some(CodigoTomador::Outros) => {
+                Self::get_base_doc(&self.tomador_cnpj, &self.tomador_cpf)
+            }
+            None => None,
         }
     }
 
@@ -743,20 +749,64 @@ impl GetID<Option<String>> for InfoCte {
 
 /// Serializador customizado para expor o papel do Tomador do Serviço em formato textual legível.
 pub fn serialize_tomador_do_servico<S>(
-    codigo: &Option<u8>,
+    codigo: &Option<CodigoTomador>,
     serializer: S,
 ) -> Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
     if let Some(cod) = codigo {
-        let opt_tomador = TOMADOR_DO_SERVICO.get(&Some(*cod)).map(|&t| t.to_string());
+        let opt_tomador = TOMADOR_DO_SERVICO
+            .get(&Some(*cod as u8))
+            .map(|&t| t.to_string());
         match opt_tomador {
             Some(t) => serializer.serialize_some(&t),
             None => serializer.serialize_none(),
         }
     } else {
         serializer.serialize_none()
+    }
+}
+
+/// Desserializa `tomador_codigo`: número, string numérica ou nome textual.
+pub fn deserialize_tomador_do_servico<'de, D>(
+    deserializer: D,
+) -> Result<Option<CodigoTomador>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum TomadorRaw {
+        Num(u8),
+        Texto(String),
+    }
+    let opt = Option::<TomadorRaw>::deserialize(deserializer)?;
+    match opt {
+        None => Ok(None),
+        Some(TomadorRaw::Num(n)) => CodigoTomador::try_from(n)
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+        Some(TomadorRaw::Texto(s)) => {
+            let cod = match s.trim() {
+                "0" => CodigoTomador::Remetente,
+                "1" => CodigoTomador::Expedidor,
+                "2" => CodigoTomador::Recebedor,
+                "3" => CodigoTomador::Destinatario,
+                "4" => CodigoTomador::Outros,
+                "Remetente" => CodigoTomador::Remetente,
+                "Expedidor" => CodigoTomador::Expedidor,
+                "Recebedor" => CodigoTomador::Recebedor,
+                "Destinatário" => CodigoTomador::Destinatario,
+                "Terceiro" | "Outros" => CodigoTomador::Outros,
+                _ => {
+                    return Err(serde::de::Error::custom(format!(
+                        "Código de tomador inválido: {s}"
+                    )));
+                }
+            };
+            Ok(Some(cod))
+        }
     }
 }
 
@@ -941,7 +991,7 @@ impl Cte {
             info_cte.fill_imposto(Some(&inf.imposto));
         }
 
-        info_cte.corrigir_codigo_do_tomador();
+        info_cte.aplicar_tomador();
         info_cte.get_unique_elements();
         info_cte
     }
@@ -1210,10 +1260,12 @@ impl Gtve {
             versao: inf.and_then(|i| i.versao.clone()),
             tomador_codigo: inf.and_then(|i| {
                 match i.ide.get_cod_tomador() {
-                    Some(1) if i.ide.tomador.is_none() => Some(3),
+                    Some(CodigoTomador::Expedidor) if i.ide.tomador.is_none() => {
+                        Some(CodigoTomador::Destinatario)
+                    }
                     other => other,
                 }
-                .or_else(|| i.ide.tomador.as_ref().and(Some(4)))
+                .or_else(|| i.ide.tomador.as_ref().and(Some(CodigoTomador::Outros)))
             }),
 
             cte: ch_cte,
@@ -1261,7 +1313,7 @@ impl Gtve {
             info_cte.fill_tomador(&i.ide, None);
         }
 
-        info_cte.corrigir_codigo_do_tomador();
+        info_cte.aplicar_tomador();
         info_cte.get_unique_elements();
         info_cte
     }
@@ -1489,7 +1541,7 @@ impl CteSimp {
             versao: inf.and_then(|i| i.versao.clone()),
             tomador_codigo: inf
                 .and_then(|i| i.ide.get_cod_tomador())
-                .or_else(|| inf.and_then(|i| i.toma.as_ref().and(Some(4)))),
+                .or_else(|| inf.and_then(|i| i.toma.as_ref().and(Some(CodigoTomador::Outros)))),
 
             cte: ch_cte,
             doc_tipo: "CTeSimp".to_string(),
@@ -1521,7 +1573,7 @@ impl CteSimp {
             info_cte.fill_imposto(imposto);
         }
 
-        info_cte.corrigir_codigo_do_tomador();
+        info_cte.aplicar_tomador();
         info_cte.get_unique_elements();
         info_cte
     }
@@ -1834,7 +1886,7 @@ impl CteOs {
             cancelado: None,
             tomador_codigo: inf
                 .and_then(|i| i.ide.get_cod_tomador())
-                .or_else(|| inf.and_then(|i| i.toma.as_ref().and(Some(4)))),
+                .or_else(|| inf.and_then(|i| i.toma.as_ref().and(Some(CodigoTomador::Outros)))),
             numero_da_nota: inf.and_then(|i| i.ide.get_num_cte()),
             nat_operacao: inf.and_then(|i| i.ide.nat_operacao.get_not_empty()),
             uf_inicio: inf.and_then(|i| i.ide.ufini.get_not_empty()),
@@ -1857,7 +1909,7 @@ impl CteOs {
             info_cte.fill_imposto(i.imposto.as_ref());
         }
 
-        info_cte.corrigir_codigo_do_tomador();
+        info_cte.aplicar_tomador();
         info_cte.get_unique_elements();
         info_cte
     }
@@ -2479,7 +2531,47 @@ mod tests_gtve_and_cte_simp {
         assert_eq!(info_os.numero_da_nota, Some(300));
         assert_eq!(info_os.valor_total, Some(1200.0));
         assert_eq!(info_os.v_icms, Some(144.0));
-        assert_eq!(info_os.tomador_codigo, Some(4));
+        assert_eq!(info_os.tomador_codigo, Some(CodigoTomador::Outros));
+    }
+
+    /// Art. 340: tomador == emitente == remetente, sem `<toma>`.
+    #[test]
+    fn test_cte_tomador_remetente_sem_toma() {
+        let xml = r#"<cteProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/cte"><CTe><infCte Id="CTe35260212345678000191570010000000011000000011" versao="4.00"><ide><CFOP>5353</CFOP><nCT>1</nCT><serie>1</serie><dhEmi>2026-02-10T10:00:00-03:00</dhEmi><UFIni>SP</UFIni><xMunIni>SAO PAULO</xMunIni><UFFim>RJ</UFFim><xMunFim>RIO DE JANEIRO</xMunFim><tomaTerceiro><CNPJ>12345678000199</CNPJ><xNome>EMPRESA MODELO SA</xNome></tomaTerceiro></ide><emit><CNPJ>12345678000199</CNPJ><xNome>EMITENTE MODELO SA</xNome><CRT>3</CRT></emit><rem><CNPJ>12345678000199</CNPJ><xNome>EMPRESA MODELO SA</xNome></rem><dest><CNPJ>99999999000100</CNPJ><xNome>DESTINATARIO MODELO SA</xNome></dest><vPrest><vTPrest>1000.00</vTPrest><vRec>1000.00</vRec></vPrest><imp><ICMS><ICMS00><CST>00</CST><vBC>1000.00</vBC><pICMS>12.00</pICMS><vICMS>120.00</vICMS></ICMS00></ICMS></imp><infCTeNorm><infCarga><vCarga>1000.00</vCarga><proPred>PRODUTO</proPred></infCarga></infCTeNorm></infCte></CTe><protCTe versao="4.00"><infProt><chCTe>35260212345678000191570010000000011000000011</chCTe><cStat>100</cStat></infProt></protCTe></cteProc>"#;
+        let proc: CteProc = from_str(xml).expect("parse remetente");
+        let info = proc.get_info();
+        assert_eq!(info.tomador_codigo, Some(CodigoTomador::Remetente));
+        assert!(!info.tomador_igual_emitente);
+    }
+
+    /// OTM: tomador == emitente, sem papel 0..=3, com `<tomaTerceiro>`.
+    #[test]
+    fn test_cte_tomador_otm_emitente_com_alerta() {
+        let xml = r#"<cteProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/cte"><CTe><infCte Id="CTe35260212345678000191570010000000011000000011" versao="4.00"><ide><CFOP>5353</CFOP><nCT>1</nCT><serie>1</serie><dhEmi>2026-02-10T10:00:00-03:00</dhEmi><UFIni>SP</UFIni><xMunIni>SAO PAULO</xMunIni><UFFim>RJ</UFFim><xMunFim>RIO DE JANEIRO</xMunFim><tomaTerceiro><CNPJ>12345678000199</CNPJ><xNome>EMPRESA MODELO SA</xNome></tomaTerceiro></ide><emit><CNPJ>12345678000199</CNPJ><xNome>EMITENTE MODELO SA</xNome><CRT>3</CRT></emit><exped><CNPJ>11111111000191</CNPJ><xNome>EXPEDIDOR MODELO SA</xNome></exped><receb><CNPJ>22222222000191</CNPJ><xNome>RECEBEDOR MODELO SA</xNome></receb><dest><CNPJ>99999999000100</CNPJ><xNome>DESTINATARIO MODELO SA</xNome></dest><vPrest><vTPrest>1000.00</vTPrest><vRec>1000.00</vRec></vPrest><imp><ICMS><ICMS00><CST>00</CST><vBC>1000.00</vBC><pICMS>12.00</pICMS><vICMS>120.00</vICMS></ICMS00></ICMS></imp><infCTeNorm><infCarga><vCarga>1000.00</vCarga><proPred>PRODUTO</proPred></infCarga></infCTeNorm></infCte></CTe><protCTe versao="4.00"><infProt><chCTe>35260212345678000191570010000000011000000011</chCTe><cStat>100</cStat></infProt></protCTe></cteProc>"#;
+        let proc: CteProc = from_str(xml).expect("parse OTM");
+        let info = proc.get_info();
+        assert_eq!(info.tomador_codigo, Some(CodigoTomador::Outros));
+        assert!(info.tomador_igual_emitente);
+    }
+
+    /// Código explícito `<toma>3</toma>` não é sobrescrito.
+    #[test]
+    fn test_cte_tomador_codigo_explicito_preservado() {
+        let xml = r#"<cteProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/cte"><CTe><infCte Id="CTe35260212345678000191570010000000011000000011" versao="4.00"><ide><CFOP>5353</CFOP><nCT>1</nCT><serie>1</serie><dhEmi>2026-02-10T10:00:00-03:00</dhEmi><UFIni>SP</UFIni><xMunIni>SAO PAULO</xMunIni><UFFim>RJ</UFFim><xMunFim>RIO DE JANEIRO</xMunFim><tomaTerceiro><toma>3</toma><CNPJ>12345678000199</CNPJ><xNome>EMPRESA MODELO SA</xNome></tomaTerceiro></ide><emit><CNPJ>55555555000100</CNPJ><xNome>EMITENTE MODELO SA</xNome><CRT>3</CRT></emit><rem><CNPJ>12345678000199</CNPJ><xNome>EMPRESA MODELO SA</xNome></rem><dest><CNPJ>99999999000100</CNPJ><xNome>DESTINATARIO MODELO SA</xNome></dest><vPrest><vTPrest>1000.00</vTPrest><vRec>1000.00</vRec></vPrest><imp><ICMS><ICMS00><CST>00</CST><vBC>1000.00</vBC><pICMS>12.00</pICMS><vICMS>120.00</vICMS></ICMS00></ICMS></imp><infCTeNorm><infCarga><vCarga>1000.00</vCarga><proPred>PRODUTO</proPred></infCarga></infCTeNorm></infCte></CTe><protCTe versao="4.00"><infProt><chCTe>35260212345678000191570010000000011000000011</chCTe><cStat>100</cStat></infProt></protCTe></cteProc>"#;
+        let proc: CteProc = from_str(xml).expect("parse explicito");
+        let info = proc.get_info();
+        assert_eq!(info.tomador_codigo, Some(CodigoTomador::Destinatario));
+        assert!(!info.tomador_igual_emitente);
+    }
+
+    /// Alerta dispara mesmo com código explícito `4` quando tomador == emitente.
+    #[test]
+    fn test_cte_tomador_alerta_com_codigo_explicito() {
+        let xml = r#"<cteProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/cte"><CTe><infCte Id="CTe35260212345678000191570010000000011000000011" versao="4.00"><ide><CFOP>5353</CFOP><nCT>1</nCT><serie>1</serie><dhEmi>2026-02-10T10:00:00-03:00</dhEmi><UFIni>SP</UFIni><xMunIni>SAO PAULO</xMunIni><UFFim>RJ</UFFim><xMunFim>RIO DE JANEIRO</xMunFim><tomaTerceiro><toma>4</toma><CNPJ>12345678000199</CNPJ><xNome>EMPRESA MODELO SA</xNome></tomaTerceiro></ide><emit><CNPJ>12345678000199</CNPJ><xNome>EMITENTE MODELO SA</xNome><CRT>3</CRT></emit><dest><CNPJ>99999999000100</CNPJ><xNome>DESTINATARIO MODELO SA</xNome></dest><vPrest><vTPrest>1000.00</vTPrest><vRec>1000.00</vRec></vPrest><imp><ICMS><ICMS00><CST>00</CST><vBC>1000.00</vBC><pICMS>12.00</pICMS><vICMS>120.00</vICMS></ICMS00></ICMS></imp><infCTeNorm><infCarga><vCarga>1000.00</vCarga><proPred>PRODUTO</proPred></infCarga></infCTeNorm></infCte></CTe><protCTe versao="4.00"><infProt><chCTe>35260212345678000191570010000000011000000011</chCTe><cStat>100</cStat></infProt></protCTe></cteProc>"#;
+        let proc: CteProc = from_str(xml).expect("parse alerta");
+        let info = proc.get_info();
+        assert_eq!(info.tomador_codigo, Some(CodigoTomador::Outros));
+        assert!(info.tomador_igual_emitente);
     }
 
     /// CT-e Simplificado com `<infNFe>` sem `<chave>` (emissor não conforme):

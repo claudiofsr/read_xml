@@ -20,7 +20,7 @@ use struct_iterable::Iterable;
 use crate::{
     InfoExtension, SanitizeText, lookup_cfop_desc, lookup_cst_pis_cofins_desc,
     lookup_natureza_bc_desc, lookup_ncm_desc,
-    xml_structs::{cte::InfoCte, nfe::InfoNfe},
+    xml_structs::{cte::InfoCte, nfe::InfoNfe, tomador::CodigoTomador},
 };
 
 pub const RECEITA_ND: &str = "";
@@ -533,15 +533,23 @@ pub fn cte_contrib_and_part(cte: &InfoCte) -> (String, String, String, String) {
         first_non_empty_opt(&[cte.emitente_cnpj.as_deref(), cte.emitente_cpf.as_deref()]);
     let contrib_name = opt_str_or_nd(cte.emitente_nome.as_deref());
     let (part_doc, part_name) = match cte.tomador_codigo {
-        Some(0) => doc_and_name(&cte.remetente_cnpj, &cte.remetente_cpf, &cte.remetente_nome),
-        Some(1) => doc_and_name(&cte.expedidor_cnpj, &cte.expedidor_cpf, &cte.expedidor_nome),
-        Some(2) => doc_and_name(&cte.recebedor_cnpj, &cte.recebedor_cpf, &cte.recebedor_nome),
-        Some(3) => doc_and_name(
+        Some(CodigoTomador::Remetente) => {
+            doc_and_name(&cte.remetente_cnpj, &cte.remetente_cpf, &cte.remetente_nome)
+        }
+        Some(CodigoTomador::Expedidor) => {
+            doc_and_name(&cte.expedidor_cnpj, &cte.expedidor_cpf, &cte.expedidor_nome)
+        }
+        Some(CodigoTomador::Recebedor) => {
+            doc_and_name(&cte.recebedor_cnpj, &cte.recebedor_cpf, &cte.recebedor_nome)
+        }
+        Some(CodigoTomador::Destinatario) => doc_and_name(
             &cte.destinatario_cnpj,
             &cte.destinatario_cpf,
             &cte.destinatario_nome,
         ),
-        _ => doc_and_name(&cte.tomador_cnpj, &cte.tomador_cpf, &cte.tomador_nome),
+        Some(CodigoTomador::Outros) | None => {
+            doc_and_name(&cte.tomador_cnpj, &cte.tomador_cpf, &cte.tomador_nome)
+        }
     };
     (contrib_doc, contrib_name, part_doc, part_name)
 }
@@ -729,18 +737,18 @@ pub fn convert_cte_to_receita(cte: &InfoCte, options: impl Into<ReceitaOptions>)
 
 fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
     let papel = match cte.tomador_codigo {
-        Some(0) => "Remetente",
-        Some(1) => "Expedidor",
-        Some(2) => "Recebedor",
-        Some(3) => "Destinatário",
-        Some(4) => "Outros",
-        _ => ND,
+        Some(CodigoTomador::Remetente) => "Remetente",
+        Some(CodigoTomador::Expedidor) => "Expedidor",
+        Some(CodigoTomador::Recebedor) => "Recebedor",
+        Some(CodigoTomador::Destinatario) => "Destinatário",
+        Some(CodigoTomador::Outros) => "Outros",
+        None => ND,
     }
     .to_string();
 
     let (cnpj_contribuinte, nome_contribuinte, part_doc, part_nome) = cte_contrib_and_part(cte);
 
-    let outro_tomador = if cte.tomador_codigo == Some(4) {
+    let outro_tomador = if cte.tomador_codigo == Some(CodigoTomador::Outros) {
         first_non_empty_opt(&[cte.tomador_cnpj.as_deref(), cte.tomador_cpf.as_deref()])
     } else {
         ND.to_string()
@@ -1432,7 +1440,7 @@ mod tests_receita {
         c.remetente_cnpj = Some("22.222.222/0002-91".to_string());
         c.remetente_nome = Some("REMETENTE MODELO SA".to_string());
         c.remetente_ender_municipio = Some("MARACANAU".to_string());
-        c.tomador_codigo = Some(0);
+        c.tomador_codigo = Some(CodigoTomador::Remetente);
         c.obs_gerais = Some("Complementar do CT-e".to_string());
         let r = &ctes_to_receita(&[c], true)[0];
         assert_eq!(r.cte_rem_cnpj_nfe, "22.222.222/0002-91");

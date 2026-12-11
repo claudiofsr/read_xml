@@ -174,7 +174,7 @@ pub fn get_ctes_grouped_by_payer<T: Borrow<InfoCte> + Sync>(
                         let info = item.borrow();
                         let opt_cnpj_cpf = info.get_cnpj_cpf_base_do_tomador();
                         let opt_atributo = TOMADOR_DO_SERVICO
-                            .get(&info.tomador_codigo)
+                            .get(&info.tomador_codigo.map(|cod| cod as u8))
                             .map(|&t| t.to_string());
 
                         match (opt_cnpj_cpf, opt_atributo, &info.valor_total) {

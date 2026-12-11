@@ -9,7 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     OptExt, get_naive_date_from_yyyy_mm_dd,
-    xml_structs::agente::{Agente, AgenteExtension},
+    xml_structs::{
+        agente::{Agente, AgenteExtension},
+        tomador::CodigoTomador,
+    },
 };
 
 /// Dados de Identificação do Documento Fiscal Eletrônico (`<ide>`).
@@ -537,8 +540,14 @@ impl Ide {
     /// * `2` - Recebedor;
     /// * `3` - Destinatário;
     /// * `4` - Terceiro [adicionado em CT-e versão 4.00].
-    pub fn get_cod_tomador(&self) -> Option<u8> {
-        match (self.get_cod_tomador_0(), self.get_cod_tomador_1()) {
+    pub fn get_cod_tomador(&self) -> Option<CodigoTomador> {
+        let cod_0 = self
+            .get_cod_tomador_0()
+            .and_then(|v| CodigoTomador::try_from(v).ok());
+        let cod_1 = self
+            .get_cod_tomador_1()
+            .and_then(|v| CodigoTomador::try_from(v).ok());
+        match (cod_0, cod_1) {
             (None, None) => None,
             (Some(val), None) | (None, Some(val)) => Some(val),
             (Some(v0), Some(v1)) => {
@@ -706,28 +715,28 @@ mod tests_tomador {
         let ide_2: Ide = quick_xml::de::from_str(xml_2).expect("Falha ao parsear xml_2");
         assert_eq!(ide_2.get_cod_tomador_0(), Some(0));
         assert_eq!(ide_2.get_cod_tomador_1(), None);
-        assert_eq!(ide_2.get_cod_tomador(), Some(0));
+        assert_eq!(ide_2.get_cod_tomador(), Some(CodigoTomador::Remetente));
 
         // Caso 3: Somente o tomador estruturado sob o alias 'toma3' está presente (Código 3)
         let xml_3 = r#"<ide><toma3><toma>3</toma></toma3></ide>"#;
         let ide_3: Ide = quick_xml::de::from_str(xml_3).expect("Falha ao parsear xml_3");
         assert_eq!(ide_3.get_cod_tomador_0(), None);
         assert_eq!(ide_3.get_cod_tomador_1(), Some(3));
-        assert_eq!(ide_3.get_cod_tomador(), Some(3));
+        assert_eq!(ide_3.get_cod_tomador(), Some(CodigoTomador::Destinatario));
 
         // Caso 4: Somente o tomador estruturado sob o alias 'toma04' está presente (Código 4)
         let xml_4 = r#"<ide><toma04><toma>4</toma></toma04></ide>"#;
         let ide_4: Ide = quick_xml::de::from_str(xml_4).expect("Falha ao parsear xml_4");
         assert_eq!(ide_4.get_cod_tomador_0(), None);
         assert_eq!(ide_4.get_cod_tomador_1(), Some(4));
-        assert_eq!(ide_4.get_cod_tomador(), Some(4));
+        assert_eq!(ide_4.get_cod_tomador(), Some(CodigoTomador::Outros));
 
         // Caso 5: Ambos estão presentes e são idênticos (Consistente)
         let xml_5 = r#"<ide><toma>3</toma><toma3><toma>3</toma></toma3></ide>"#;
         let ide_5: Ide = quick_xml::de::from_str(xml_5).expect("Falha ao parsear xml_5");
         assert_eq!(ide_5.get_cod_tomador_0(), Some(3));
         assert_eq!(ide_5.get_cod_tomador_1(), Some(3));
-        assert_eq!(ide_5.get_cod_tomador(), Some(3));
+        assert_eq!(ide_5.get_cod_tomador(), Some(CodigoTomador::Destinatario));
 
         // Caso 6: Ambos estão presentes mas contêm valores divergentes (Inconsistente)
         let xml_6 = r#"<ide><toma>1</toma><toma3><toma>4</toma></toma3></ide>"#;
@@ -739,13 +748,13 @@ mod tests_tomador {
         // Caso 7: GTV-e com <toma><toma>0</toma></toma>
         let xml_7 = r#"<ide><toma><toma>0</toma></toma></ide>"#;
         let ide_7: Ide = quick_xml::de::from_str(xml_7).expect("Falha ao parsear xml_7");
-        assert_eq!(ide_7.get_cod_tomador(), Some(0));
+        assert_eq!(ide_7.get_cod_tomador(), Some(CodigoTomador::Remetente));
 
         // Caso 8: GTV-e com <tomaTerceiro>
         let xml_8 =
             r#"<ide><tomaTerceiro><toma>4</toma><CNPJ>12345678000199</CNPJ></tomaTerceiro></ide>"#;
         let ide_8: Ide = quick_xml::de::from_str(xml_8).expect("Falha ao parsear xml_8");
-        assert_eq!(ide_8.get_cod_tomador(), Some(4));
+        assert_eq!(ide_8.get_cod_tomador(), Some(CodigoTomador::Outros));
         assert_eq!(ide_8.get_toma_cnpj().as_deref(), Some("12.345.678/0001-99"));
     }
 }

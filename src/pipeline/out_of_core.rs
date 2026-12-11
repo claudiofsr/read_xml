@@ -337,7 +337,7 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
                             .then(|| c.get_cnpj_cpf_base_do_tomador())
                             .flatten(),
                         tomador_codigo: need_item_aggregations
-                            .then_some(c.tomador_codigo)
+                            .then_some(c.tomador_codigo.map(|cod| cod as u8))
                             .flatten(),
                         valor_total: need_item_aggregations.then_some(c.valor_total).flatten(),
                     });
