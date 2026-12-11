@@ -23,7 +23,7 @@ use crate::{
     xml_structs::{cte::InfoCte, nfe::InfoNfe},
 };
 
-pub const RECEITA_ND: &str = "<N/D>";
+pub const RECEITA_ND: &str = "";
 const ND: &str = RECEITA_ND;
 const DIVERSOS: &str = "*DIVERSOS*";
 
@@ -262,9 +262,11 @@ impl ReceitaFloat {
         Self::rounded(val.into(), 4)
     }
     fn rounded(val: Option<f64>, decimals: usize) -> Self {
-        let v = val.unwrap_or(0.0);
+        let Some(v) = val else {
+            return Self::nd();
+        };
         if !v.is_finite() {
-            return Self::Num(0.0);
+            return Self::nd();
         }
         let f = 10_f64.powi(decimals as i32);
         let r = (v * f).round() / f;
@@ -754,26 +756,10 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
         &cte.destinatario_nome,
     );
 
-    let uf_inicio = first_non_empty_opt(&[
-        cte.uf_inicio.as_deref(),
-        cte.expedidor_ender_estado.as_deref(),
-        cte.remetente_ender_estado.as_deref(),
-    ]);
-    let mun_inicio = first_non_empty_opt(&[
-        cte.mun_inicio.as_deref(),
-        cte.expedidor_ender_municipio.as_deref(),
-        cte.remetente_ender_municipio.as_deref(),
-    ]);
-    let uf_termino = first_non_empty_opt(&[
-        cte.uf_termino.as_deref(),
-        cte.recebedor_ender_estado.as_deref(),
-        cte.destinatario_ender_estado.as_deref(),
-    ]);
-    let mun_termino = first_non_empty_opt(&[
-        cte.mun_termino.as_deref(),
-        cte.recebedor_ender_municipio.as_deref(),
-        cte.destinatario_ender_municipio.as_deref(),
-    ]);
+    let uf_inicio = opt_str_or_nd(cte.uf_inicio.as_deref());
+    let mun_inicio = opt_str_or_nd(cte.mun_inicio.as_deref());
+    let uf_termino = opt_str_or_nd(cte.uf_termino.as_deref());
+    let mun_termino = opt_str_or_nd(cte.mun_termino.as_deref());
 
     let cfop = opt_display_or_nd(cte.cfop);
     let desc_cfop = lookup_cfop_desc(&cfop).to_string();
@@ -783,7 +769,7 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
     let cte_obs_gerais = opt_str_or_nd(cte.obs_gerais.as_deref());
 
     let valor_total_str = ReceitaFloat::money(cte.valor_total);
-    let aliq_icms = cte.aliq_icms.unwrap_or(0.0) / 100.0;
+    let aliq_icms = cte.aliq_icms.map(|a| a / 100.0);
 
     InfoReceita {
         cnpj_contribuinte,
@@ -829,7 +815,7 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
         codigo_cfop: ReceitaInt::parse(&cfop),
         descricao_cfop: desc_cfop,
         descricao_mercadoria: ND.to_string(),
-        codigo_ncm: "00000000".to_string(),
+        codigo_ncm: ND.to_string(),
         descricao_ncm: ND.to_string(),
         cofins_aliq: ReceitaFloat::rate(cte.aliq_cofins),
         pis_aliq: ReceitaFloat::rate(cte.aliq_pis),
@@ -837,8 +823,8 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
         cst_pis_desc: ND.to_string(),
         valor_total: valor_total_str.clone(),
         valor_nota_proporcional: valor_total_str,
-        valor_descontos: ReceitaFloat::money(0.0),
-        valor_seguro: ReceitaFloat::money(0.0),
+        valor_descontos: ReceitaFloat::nd(),
+        valor_seguro: ReceitaFloat::nd(),
         cofins_valor: ReceitaFloat::money(cte.v_cofins),
         pis_valor: ReceitaFloat::money(cte.v_pis),
         ipi_valor: ReceitaFloat::money(cte.v_ipi),
@@ -929,19 +915,60 @@ struct ParsedNfeItem {
     pis_aliq: ReceitaFloat,
     cst_cofins_desc: String,
     cst_pis_desc: String,
-    valor_total_nfe: f64,
-    valor_proporcional: f64,
-    valor_desconto: f64,
-    valor_seguro: f64,
-    valor_cofins: f64,
-    valor_pis: f64,
-    valor_ipi: f64,
-    bc_iss: f64,
-    valor_iss: f64,
-    aliq_icms: f64,
-    bc_icms: f64,
-    valor_icms: f64,
-    valor_icms_st: f64,
+    valor_total_nfe: Option<f64>,
+    valor_proporcional: Option<f64>,
+    valor_desconto: Option<f64>,
+    valor_seguro: Option<f64>,
+    valor_cofins: Option<f64>,
+    valor_pis: Option<f64>,
+    valor_ipi: Option<f64>,
+    bc_iss: Option<f64>,
+    valor_iss: Option<f64>,
+    aliq_icms: Option<f64>,
+    bc_icms: Option<f64>,
+    valor_icms: Option<f64>,
+    valor_icms_st: Option<f64>,
+}
+
+/// Calcula o valor base do item segundo det/vItem ou a composicao VB01-10/W16-10.
+pub fn nfe_item_vb01_base(item: &InfoNfe) -> f64 {
+    item.v_item_total.unwrap_or_else(|| {
+        (item.v_prod.unwrap_or(0.0) - item.v_desc.unwrap_or(0.0)
+            + item.v_frete.unwrap_or(0.0)
+            + item.v_seg.unwrap_or(0.0)
+            + item.v_outro.unwrap_or(0.0)
+            + item.v_ipi.unwrap_or(0.0)
+            + item.v_icms_st.unwrap_or(0.0))
+        .max(0.0)
+    })
+}
+
+/// Calcula o valor proporcional de cada item de uma NF-e seguindo a prioridade oficial.
+pub fn nfe_chunk_proportional_values(chunk: &[InfoNfe]) -> Vec<f64> {
+    let multi_item = chunk.len() > 1;
+    let total_vb01: f64 = chunk.iter().map(nfe_item_vb01_base).sum();
+
+    chunk
+        .iter()
+        .map(|item| {
+            let valor_total_itens = item.valor_total_itens.unwrap_or(0.0);
+            let valor_item = item.v_prod.unwrap_or(0.0);
+            let item_base = nfe_item_vb01_base(item);
+            match item.valor_total_nfe {
+                Some(v_nf) if !multi_item => v_nf,
+                Some(v_nf) if total_vb01 > 0.0 => {
+                    if (total_vb01 - v_nf).abs() <= 0.02 {
+                        item_base
+                    } else {
+                        item_base * (v_nf / total_vb01)
+                    }
+                }
+                Some(v_nf) if valor_total_itens > 0.0 => valor_item * (v_nf / valor_total_itens),
+                Some(v_nf) => v_nf,
+                None => item_base,
+            }
+        })
+        .collect()
 }
 
 pub fn convert_nfe_chunk_to_receita(
@@ -992,25 +1019,13 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
     let dia_emissao = ReceitaDate::from_opt(first_nfe.data_emissao);
 
     let multi_item = chunk.len() > 1;
-    let total_vb01: f64 = chunk
-        .iter()
-        .map(|it| {
-            it.v_item_total.unwrap_or_else(|| {
-                (it.v_prod.unwrap_or(0.0) - it.v_desc.unwrap_or(0.0)
-                    + it.v_frete.unwrap_or(0.0)
-                    + it.v_seg.unwrap_or(0.0)
-                    + it.v_outro.unwrap_or(0.0)
-                    + it.v_ipi.unwrap_or(0.0)
-                    + it.v_icms_st.unwrap_or(0.0))
-                .max(0.0)
-            })
-        })
-        .sum();
+    let prop_values = nfe_chunk_proportional_values(chunk);
 
     let parsed_items: Vec<ParsedNfeItem> = chunk
         .iter()
+        .zip(prop_values)
         .enumerate()
-        .map(|(idx, item)| {
+        .map(|(idx, (item, valor_proporcional))| {
             let cfop = opt_display_or_nd(item.cfop);
             let desc_cfop = lookup_cfop_desc(&cfop).to_string();
 
@@ -1020,7 +1035,7 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
                 .map(|s| s.remove_non_digits())
                 .unwrap_or_default();
             let ncm = if ncm_digits.is_empty() {
-                "00000000".to_string()
+                ND.to_string()
             } else {
                 ncm_digits
             };
@@ -1032,31 +1047,10 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
                 .unwrap_or(ND)
                 .to_string();
 
-            let valor_total_nfe = item.valor_total_nfe.unwrap_or(0.0);
-            let valor_total_itens = item.valor_total_itens.unwrap_or(0.0);
-            let valor_item = item.v_prod.unwrap_or(0.0);
-            let valor_item_vb01 = (valor_item - item.v_desc.unwrap_or(0.0)
-                + item.v_frete.unwrap_or(0.0)
-                + item.v_seg.unwrap_or(0.0)
-                + item.v_outro.unwrap_or(0.0)
-                + item.v_ipi.unwrap_or(0.0)
-                + item.v_icms_st.unwrap_or(0.0))
-            .max(0.0);
-
-            let item_base = item.v_item_total.unwrap_or(valor_item_vb01);
-            let valor_proporcional = match item.valor_total_nfe {
-                Some(v_nf) if !multi_item => v_nf,
-                Some(v_nf) if total_vb01 > 0.0 => {
-                    if (total_vb01 - v_nf).abs() <= 0.02 {
-                        item_base
-                    } else {
-                        item_base * (v_nf / total_vb01)
-                    }
-                }
-                Some(v_nf) if valor_total_itens > 0.0 => valor_item * (v_nf / valor_total_itens),
-                Some(v_nf) => v_nf,
-                None => item_base,
-            };
+            let valor_total_nfe = item.valor_total_nfe;
+            let tem_valor_item = item.valor_total_nfe.is_some()
+                || item.v_item_total.is_some()
+                || item.v_prod.is_some();
 
             let numero_item = item.n_item.map_or_else(
                 || ReceitaInt::Num((idx + 1) as u64),
@@ -1077,18 +1071,18 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
                 cst_cofins_desc: lookup_cst_pis_cofins_desc(&cst_cofins, is_entrada).to_string(),
                 cst_pis_desc: lookup_cst_pis_cofins_desc(&cst_pis, is_entrada).to_string(),
                 valor_total_nfe,
-                valor_proporcional,
-                valor_desconto: item.v_desc.unwrap_or(0.0),
-                valor_seguro: item.v_seg.unwrap_or(0.0),
-                valor_cofins: item.v_cofins.unwrap_or(0.0),
-                valor_pis: item.v_pis.unwrap_or(0.0),
-                valor_ipi: item.v_ipi.unwrap_or(0.0),
-                bc_iss: item.v_bc_iss.unwrap_or(0.0),
-                valor_iss: item.v_iss.unwrap_or(0.0),
-                aliq_icms: item.aliq_icms.unwrap_or(0.0) / 100.0,
-                bc_icms: item.v_bc_icms.unwrap_or(0.0),
-                valor_icms: item.v_icms.unwrap_or(0.0),
-                valor_icms_st: item.v_icms_st.unwrap_or(0.0),
+                valor_proporcional: tem_valor_item.then_some(valor_proporcional),
+                valor_desconto: item.v_desc,
+                valor_seguro: item.v_seg,
+                valor_cofins: item.v_cofins,
+                valor_pis: item.v_pis,
+                valor_ipi: item.v_ipi,
+                bc_iss: item.v_bc_iss,
+                valor_iss: item.v_iss,
+                aliq_icms: item.aliq_icms.map(|a| a / 100.0),
+                bc_icms: item.v_bc_icms,
+                valor_icms: item.v_icms,
+                valor_icms_st: item.v_icms_st,
             }
         })
         .collect();
@@ -1135,9 +1129,15 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
     if multi_item {
         let total_nfe = parsed_items
             .iter()
-            .map(|p| p.valor_total_nfe)
+            .filter_map(|p| p.valor_total_nfe)
             .find(|&v| v > 0.0)
-            .unwrap_or_else(|| parsed_items.iter().map(|p| p.valor_proporcional).sum());
+            .or_else(|| parsed_items.iter().filter_map(|p| p.valor_total_nfe).next())
+            .or_else(|| {
+                parsed_items
+                    .iter()
+                    .filter_map(|p| p.valor_proporcional)
+                    .reduce(|a, b| a + b)
+            });
 
         let ncm_col = collapse_or_diversos(parsed_items.iter().map(|p| p.ncm.as_str()));
         let desc_ncm_col = if ncm_col == DIVERSOS {
@@ -1169,24 +1169,24 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
             ),
             valor_total: ReceitaFloat::money(total_nfe),
             valor_nota_proporcional: ReceitaFloat::money(0.0),
-            valor_descontos: ReceitaFloat::money(0.0),
-            valor_seguro: ReceitaFloat::money(0.0),
-            cofins_valor: ReceitaFloat::money(0.0),
-            pis_valor: ReceitaFloat::money(0.0),
-            ipi_valor: ReceitaFloat::money(0.0),
-            iss_bc: ReceitaFloat::money(0.0),
-            iss_valor: ReceitaFloat::money(0.0),
-            icms_aliquota: ReceitaFloat::rate(0.0),
-            icms_bc: ReceitaFloat::money(0.0),
-            icms_valor: ReceitaFloat::money(0.0),
-            icms_st_valor: ReceitaFloat::money(0.0),
+            valor_descontos: ReceitaFloat::nd(),
+            valor_seguro: ReceitaFloat::nd(),
+            cofins_valor: ReceitaFloat::nd(),
+            pis_valor: ReceitaFloat::nd(),
+            ipi_valor: ReceitaFloat::nd(),
+            iss_bc: ReceitaFloat::nd(),
+            iss_valor: ReceitaFloat::nd(),
+            icms_aliquota: ReceitaFloat::nd(),
+            icms_bc: ReceitaFloat::nd(),
+            icms_valor: ReceitaFloat::nd(),
+            icms_st_valor: ReceitaFloat::nd(),
             ..base_row.clone()
         });
     }
 
     for item in parsed_items {
         let valor_total_row = if multi_item {
-            0.0
+            Some(0.0)
         } else {
             item.valor_proporcional
         };
@@ -1326,21 +1326,18 @@ mod tests_receita {
             serde_json::to_string(&ReceitaFloat::money(1234.56)).unwrap(),
             "1234.56"
         );
-        assert_eq!(
-            serde_json::to_string(&ReceitaInt::nd()).unwrap(),
-            "\"<N/D>\""
-        );
+        assert_eq!(serde_json::to_string(&ReceitaInt::nd()).unwrap(), "\"\"");
         assert_eq!(ReceitaFloat::rate(0.12).num(), Some(0.12));
         assert_eq!(ReceitaFloat::money(100.00000000000001).num(), Some(100.0));
         assert_eq!(ReceitaInt::from_opt(Some(3u8)).num(), Some(3));
-        assert_eq!(ReceitaInt::from_opt(None::<u8>).text(), "<N/D>");
+        assert_eq!(ReceitaInt::from_opt(None::<u8>).text(), "");
         assert_eq!(ReceitaInt::parse("5102").num(), Some(5102));
         assert_eq!(ReceitaInt::parse("*DIVERSOS*").text(), "*DIVERSOS*");
         assert_eq!(
             ReceitaDate::from_opt(NaiveDate::from_ymd_opt(2024, 5, 17)).to_string(),
             "17/05/2024"
         );
-        assert_eq!(ReceitaDate::from_opt(None).text(), "<N/D>");
+        assert_eq!(ReceitaDate::from_opt(None).text(), "");
     }
 
     #[test]
@@ -1387,7 +1384,7 @@ mod tests_receita {
             ReceitaFloat::collapse([&a, &c].into_iter()).text(),
             "*DIVERSOS*"
         );
-        assert_eq!(ReceitaInt::collapse(std::iter::empty()).text(), "<N/D>");
+        assert_eq!(ReceitaInt::collapse(std::iter::empty()).text(), "");
         assert_eq!(collapse_or_diversos(["5405", "5405"].into_iter()), "5405");
         assert_eq!(
             collapse_or_diversos(["5102", "5405"].into_iter()),
@@ -1419,14 +1416,14 @@ mod tests_receita {
         assert_eq!(r.numero_nota.num(), Some(241884));
         assert_eq!(r.numero_item.num(), Some(1));
         assert_eq!(r.codigo_cfop.num(), Some(5932));
-        assert_eq!(r.numero_di.text(), "<N/D>");
+        assert_eq!(r.numero_di.text(), "");
         assert_eq!(r.icms_bc.num(), Some(211.04));
         assert_eq!(r.icms_aliquota.num(), Some(0.20));
         assert_eq!(r.icms_valor.num(), Some(42.21));
         assert_eq!(r.valor_total.num(), Some(211.04));
         assert_eq!(r.nome_contribuinte, "TRANSPORTADORA MODELO LOGISTICA LTDA");
         assert_eq!(r.dia_emissao.to_string(), "31/01/2024");
-        assert_eq!(r.codigo_ncm, "00000000"); // zeros à esquerda preservados (texto)
+        assert_eq!(r.codigo_ncm, "");
     }
 
     #[test]
@@ -1443,7 +1440,7 @@ mod tests_receita {
         assert_eq!(r.cte_rem_mun_nfe, "MARACANAU");
         assert_eq!(r.cte_papel_tomador_nfe, "Remetente");
         assert_eq!(r.cte_obs_gerais, "Complementar do CT-e");
-        assert_eq!(r.inf_nfe_chave, "<N/D>");
+        assert_eq!(r.inf_nfe_chave, "");
     }
 
     fn nfe_itens() -> [InfoNfe; 2] {
@@ -1512,7 +1509,7 @@ mod tests_receita {
         let mut sem_crt = cte_base();
         sem_crt.emitente_crt = None;
         let rows = ctes_to_receita(&[cte_base(), sem_crt], false);
-        assert_eq!(rows[0].crt.text(), "<N/D>");
+        assert_eq!(rows[0].crt.text(), "");
     }
 
     #[test]
@@ -1550,7 +1547,7 @@ mod tests_receita {
         let rec = nfes_to_receita(&p.get_infos(), false);
         assert_eq!(rec[0].numero_item.num(), Some(0));
         assert_eq!(rec[1].valor_nota_proporcional.num(), Some(98.0));
-        assert_eq!(rec[1].icms_valor.num(), Some(0.0));
+        assert_eq!(rec[1].icms_valor.text(), "");
         assert_eq!(rec[2].valor_nota_proporcional.num(), Some(38.0));
         assert_eq!(rec[3].valor_nota_proporcional.num(), Some(40.0));
     }
@@ -1576,7 +1573,7 @@ mod tests_receita {
         assert_eq!(r.nome_contribuinte, "TRANSPORTADORA EXEMPLO NORTE LTDA");
         assert_eq!(r.cte_rem_mun_nfe, "INDAIATUBA");
         assert_eq!(r.cte_mun_inicio, "Indaiatuba");
-        assert_eq!(r.inf_nfe_chave, "<N/D>");
+        assert_eq!(r.inf_nfe_chave, "");
     }
 
     #[test]
@@ -1609,7 +1606,7 @@ mod tests_receita {
         assert_eq!(x.dia_emissao.0, NaiveDate::from_ymd_opt(2024, 1, 31));
         assert_eq!(x.crt.num(), Some(3));
         assert_eq!(x.valor_total.num(), Some(211.04));
-        assert_eq!(x.numero_di.text(), "<N/D>");
+        assert_eq!(x.numero_di.text(), "");
         assert_eq!(ReceitaXlsx::get_headers().len(), 56);
         assert_eq!(
             serde_json::to_string(&row.dia_emissao).unwrap(),
@@ -1653,5 +1650,34 @@ mod tests_receita {
         assert_eq!(rows[0].valor_total.num(), Some(155.0));
         assert_eq!(rows[1].valor_nota_proporcional.num(), Some(103.25));
         assert_eq!(rows[2].valor_nota_proporcional.num(), Some(51.75));
+    }
+
+    #[test]
+    fn test_mandamento_02_receita_ausente_vs_zero_real() {
+        assert_eq!(ReceitaFloat::money(None).text(), "");
+        assert_eq!(ReceitaFloat::money(Some(0.0)).num(), Some(0.0));
+        assert_eq!(ReceitaFloat::rate(None).text(), "");
+        assert_eq!(ReceitaFloat::rate(Some(0.0)).num(), Some(0.0));
+
+        let xml = r#"<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">
+<NFe><infNFe Id="NFe35260111111111000191550010000000011000000011" versao="4.00">
+<ide><nNF>1</nNF><dhEmi>2026-01-10T09:00:00-03:00</dhEmi><tpNF>1</tpNF></ide>
+<emit><CNPJ>11111111000191</CNPJ><xNome>EMPRESA TESTE</xNome><CRT>3</CRT></emit>
+<det nItem="1">
+  <prod><xProd>PRODUTO TESTE</xProd><CFOP>5102</CFOP><vProd>100.00</vProd><vDesc>0.00</vDesc></prod>
+  <imposto><ICMS><ICMS40><orig>0</orig><CST>40</CST></ICMS40></ICMS></imposto>
+</det>
+<total><ICMSTot><vProd>100.00</vProd><vNF>100.00</vNF></ICMSTot></total>
+<transp><modFrete>0</modFrete></transp>
+</infNFe></NFe>
+<protNFe versao="4.00"><infProt><chNFe>35260111111111000191550010000000011000000011</chNFe><cStat>100</cStat></infProt></protNFe>
+</nfeProc>"#;
+        let p: crate::xml_structs::nfe::NfeProc = quick_xml::de::from_str(xml).unwrap();
+        let rec = nfes_to_receita(&p.get_infos(), false);
+        assert_eq!(rec[0].valor_descontos.num(), Some(0.0));
+        assert_eq!(rec[0].icms_bc.text(), "");
+        assert_eq!(rec[0].icms_aliquota.text(), "");
+        assert_eq!(rec[0].icms_valor.text(), "");
+        assert_eq!(rec[0].codigo_ncm, "");
     }
 }

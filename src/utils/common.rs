@@ -102,6 +102,29 @@ where
     }
 }
 
+/// Desserializa `Option<f64>` tratando tags vazias (`<vDesc/>`) como `None`,
+/// preservando zero explicito (`<vDesc>0.00</vDesc>`) como `Some(0.0)`.
+pub fn deserialize_opt_f64<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use crate::OptExt;
+    use serde::Deserialize;
+
+    let opt = Option::<String>::deserialize(deserializer)?;
+    let Some(raw) = opt else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    Some(trimmed)
+        .to_float64()
+        .ok_or_else(|| serde::de::Error::custom(format!("valor numerico invalido: {trimmed}")))
+        .map(Some)
+}
+
 /// Valida e retorna o diretório informado via CLI ou o diretório atual como fallback.
 pub fn get_path(opt_path: &Option<PathBuf>) -> XmlParserResult<PathBuf> {
     match opt_path {

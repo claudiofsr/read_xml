@@ -24,6 +24,10 @@ use read_xml::*;
     read-xml -C
 */
 
+fn run_audit(args: &AuditArgs) -> XmlParserResult<()> {
+    audit::run(args)
+}
+
 fn main() {
     // 8 MiB por thread worker do Rayon para suportar XMLs profundamente aninhados.
     let _ = rayon::ThreadPoolBuilder::new()
@@ -46,6 +50,14 @@ fn main() {
 
 fn run(arguments: &Arguments) -> XmlParserResult<()> {
     let timer = ExecutionTime::start();
+
+    if let Some(RootCommand::Audit(audit_args)) = &arguments.command {
+        let res = run_audit(audit_args);
+        if arguments.time {
+            eprintln!("Elapsed time: {}", timer.get_elapsed_time());
+        }
+        return res;
+    }
 
     init_key_filter(arguments)?;
 

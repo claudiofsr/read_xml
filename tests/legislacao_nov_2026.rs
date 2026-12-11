@@ -170,7 +170,7 @@ fn test_lei_cte_nt_2026_001_002_004_005_tipos_nativos() {
     assert_eq!(rows[0].valor_total.num(), Some(500.0));
     assert_eq!(rows[0].icms_aliquota.num(), Some(0.12));
     assert_eq!(rows[0].icms_valor.num(), Some(60.0));
-    assert_eq!(rows[0].codigo_ncm, "00000000");
+    assert_eq!(rows[0].codigo_ncm, "");
     assert_eq!(
         rows[0].inf_nfe_chave,
         "35261011111111000191570010000019991000019991"

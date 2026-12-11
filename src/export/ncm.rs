@@ -3,7 +3,7 @@
 //! Gerado automaticamente por `./scripts/atualizar_ncm.py` (Vigente em 29/11/2026).
 //! Fonte: Portal Único Siscomex / Receita Federal (Sistema Classif).
 
-const ND: &str = "<N/D>";
+const ND: &str = "";
 
 /// Busca binária O(log N) na tabela NCM vigente.
 pub fn lookup_ncm_desc(ncm: &str) -> &'static str {
@@ -41315,7 +41315,7 @@ mod tests_ncm {
 
     #[test]
     fn test_lookup_ncm_invalid_returns_nd() {
-        assert_eq!(lookup_ncm_desc(""), "<N/D>");
-        assert_eq!(lookup_ncm_desc("abc"), "<N/D>");
+        assert_eq!(lookup_ncm_desc(""), "");
+        assert_eq!(lookup_ncm_desc("abc"), "");
     }
 }

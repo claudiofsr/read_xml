@@ -86,7 +86,11 @@ impl ProcCancCte {
 
     /// Obtém a data de homologação do recebimento do cancelamento.
     pub fn get_dh_recebimento(&self) -> Option<NaiveDate> {
-        self.canc_cte.get_dh_recebimento()
+        self.canc_cte.get_dh_recebimento().or_else(|| {
+            self.ret_canc_cte
+                .as_ref()
+                .and_then(|r| r.inf_canc.get_dh_recbto())
+        })
     }
 
     /// Determina se a estrutura contém informações válidas e homologadas de cancelamento.

@@ -71,7 +71,11 @@ impl ProcCancNfe {
 
     /// Extrai a data de homologação do recebimento do cancelamento.
     pub fn get_dh_recebimento(&self) -> Option<NaiveDate> {
-        self.canc_nfe.get_dh_recebimento()
+        self.canc_nfe.get_dh_recebimento().or_else(|| {
+            self.ret_canc_nfe
+                .as_ref()
+                .and_then(|r| r.inf_canc.get_dh_recbto())
+        })
     }
 
     /// Verifica se as informações de cancelamento estão fisicamente presentes e homologadas.

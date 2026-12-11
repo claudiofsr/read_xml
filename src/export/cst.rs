@@ -183,7 +183,7 @@ mod tests_cst {
             lookup_cst_oficial_desc("50"),
             "Operação com Direito a Crédito - Vinculada Exclusivamente a Receita Tributada no Mercado Interno"
         );
-        assert_eq!(lookup_cst_oficial_desc("00"), "<N/D>");
+        assert_eq!(lookup_cst_oficial_desc("00"), "");
     }
 
     /// Regressão auditada contra o extrato RFB (368.287 linhas, 4 pares distintos).

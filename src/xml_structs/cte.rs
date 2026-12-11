@@ -1065,7 +1065,11 @@ pub struct VPrest {
     pub v_rec: f64,
     #[serde(rename = "vTPrest")]
     pub v_tprest: f64,
-    #[serde(rename = "vTPrestLiq", default)]
+    #[serde(
+        rename = "vTPrestLiq",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_tprest_liq: Option<f64>,
 }
 
@@ -1579,11 +1583,23 @@ pub struct DetCteSimp {
     pub c_mun_fim: Option<String>,
     #[serde(rename = "xMunFim", default)]
     pub x_mun_fim: Option<String>,
-    #[serde(rename = "vPrest", default)]
+    #[serde(
+        rename = "vPrest",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_prest: Option<f64>,
-    #[serde(rename = "vRec", default)]
+    #[serde(
+        rename = "vRec",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_rec: Option<f64>,
-    #[serde(rename = "vPrestLiq", default)]
+    #[serde(
+        rename = "vPrestLiq",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_prest_liq: Option<f64>,
     #[serde(rename = "Comp", default)]
     pub comp: Option<Vec<Comp>>,
@@ -1616,13 +1632,29 @@ pub struct InfNfeTranspParcial {
 /// Totais consolidados do CT-e Simplificado (`<total>`).
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TotalCteSimp {
-    #[serde(rename = "vTPrest", default)]
+    #[serde(
+        rename = "vTPrest",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_tprest: Option<f64>,
-    #[serde(rename = "vTPrestLiq", default)]
+    #[serde(
+        rename = "vTPrestLiq",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_tprest_liq: Option<f64>,
-    #[serde(rename = "vTRec", default)]
+    #[serde(
+        rename = "vTRec",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_trec: Option<f64>,
-    #[serde(rename = "vTotDFe", default)]
+    #[serde(
+        rename = "vTotDFe",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_tot_dfe: Option<f64>,
     #[serde(rename = "IBSCBSTot", default)]
     pub ibscbstot: Option<Box<Ibscbstot>>,

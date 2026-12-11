@@ -646,8 +646,10 @@ impl Nfe {
     pub fn get_infos(&self, nfe: Option<String>, versao: Option<String>) -> Vec<InfoNfe> {
         let itens = self.get_itens();
         let numero_de_itens = itens.len();
-        let valor_total_itens =
-            (!itens.is_empty()).then(|| itens.iter().filter_map(|item| item.v_prod).sum());
+        let valor_total_itens = itens
+            .iter()
+            .filter_map(|item| item.v_prod)
+            .reduce(|acc, val| acc + val);
 
         let inf_nfe = self.inf_nfe.as_ref();
         let emitente_cnpj = inf_nfe.and_then(InfNfe::get_emit_cnpj);

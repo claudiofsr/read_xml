@@ -3,7 +3,7 @@
 //! Gerado automaticamente por `./scripts/atualizar_cfop.py` (XLSX Tabela_CFOP.xlsx em 2026-11-29).
 //! Fonte da verdade: Portal Nacional da NF-e, IT 2023.002 (XLSX), coluna TÍTULO.
 
-const ND: &str = "<N/D>";
+const ND: &str = "";
 
 /// Tabela oficial de CFOP, ordenada por código para busca binária.
 static CFOP_TABLE: &[(u16, &str)] = &[
@@ -2292,7 +2292,7 @@ mod tests {
             lookup_cfop_desc("7949"),
             "Outra saída de mercadoria ou prestação de serviço não especificada."
         );
-        assert_eq!(lookup_cfop_desc("9999"), "<N/D>");
+        assert_eq!(lookup_cfop_desc("9999"), "");
     }
 
     /// Regressão: nota explicativa ('Classificam-se neste código...') não é descrição.

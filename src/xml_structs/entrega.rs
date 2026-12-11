@@ -114,17 +114,29 @@ impl Entrega {
 
     /// Retorna o CPF formatado caso esteja presente.
     pub fn get_cpf(&self) -> Option<String> {
-        self.cpf.as_ref().map(|c| c.trim().format_cpf())
+        self.cpf
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+            .map(|c| c.format_cpf())
     }
 
     /// Retorna o nome do Município de entrega limpo e em caixa alta.
     pub fn get_municipio(&self) -> Option<String> {
-        self.x_mun.as_ref().map(|m| m.trim().to_uppercase())
+        self.x_mun
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .map(|m| m.to_uppercase())
     }
 
     /// Retorna a sigla da Unidade Federativa (UF) de entrega limpa e em caixa alta.
     pub fn get_uf(&self) -> Option<String> {
-        self.uf.as_ref().map(|u| u.trim().to_uppercase())
+        self.uf
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .map(|u| u.to_uppercase())
     }
 }
 

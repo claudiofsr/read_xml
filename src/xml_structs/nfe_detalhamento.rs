@@ -142,7 +142,11 @@ pub struct Produto {
     pub v_un_com: Option<String>,
 
     /// Valor bruto total do item (vProd).
-    #[serde(rename = "vProd", default)]
+    #[serde(
+        rename = "vProd",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_prod: Option<f64>,
 
     /// Código EAN de tributação correspondente.
@@ -166,15 +170,27 @@ pub struct Produto {
     pub v_un_trib: Option<String>,
 
     /// Valor proporcional do frete.
-    #[serde(rename = "vFrete", default)]
+    #[serde(
+        rename = "vFrete",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_frete: Option<f64>,
 
     /// Valor proporcional do seguro.
-    #[serde(rename = "vSeg", default)]
+    #[serde(
+        rename = "vSeg",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_seg: Option<f64>,
 
     /// Valor total de descontos concedidos ao item.
-    #[serde(rename = "vDesc", default)]
+    #[serde(
+        rename = "vDesc",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
     pub v_desc: Option<f64>,
 
     /// Outros custos acessórios incidentes.
@@ -276,8 +292,10 @@ impl Produto {
     /// Retorna o código NCM formatado.
     pub fn get_ncm(&self) -> Option<String> {
         self.ncm
-            .as_ref()
-            .map(|n| n.remove_non_digits().format_ncm())
+            .as_deref()
+            .map(|n| n.remove_non_digits())
+            .filter(|d| !d.is_empty())
+            .map(|d| d.format_ncm())
     }
 
     /// Retorna de forma numérica o primeiro documento de importação se aplicável.

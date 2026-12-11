@@ -81,6 +81,7 @@ src/
     └── ret_evento.rs
 */
 
+pub mod audit;
 mod cli;
 mod core;
 mod error;
@@ -97,6 +98,7 @@ mod xml_structs;
 mod xml_validation;
 
 pub use self::{
+    audit::*,
     cli::*,
     core::*,
     error::{XmlParserError, XmlParserResult},

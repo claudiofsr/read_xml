@@ -406,7 +406,7 @@ impl EvtMovOpFin {
     }
 
     pub fn get_infos(&self) -> Vec<InfoEFinanceira> {
-        let id = self.id.clone();
+        let id = self.id.get_not_empty();
         let ind_retificacao = self.ide_evento.ind_retificacao.get_not_empty();
         let nr_recibo = self.ide_evento.nr_recibo.get_not_empty();
         let cnpj_do_declarante = self.get_cnpj_do_declarante();
@@ -1320,7 +1320,10 @@ impl InfoConta {
         self.reportavel.as_ref().and_then(|infos| {
             // Rust Idiomático: Utiliza filter_map para coletar de forma segura apenas os valores None
             // e .then() para realizar a junção por vírgula somente se a coleção resultante não for vazia.
-            let paises: Vec<String> = infos.iter().filter_map(|info| info.pais.clone()).collect();
+            let paises: Vec<String> = infos
+                .iter()
+                .filter_map(|info| info.pais.get_not_empty())
+                .collect();
             (!paises.is_empty()).then(|| paises.join(", "))
         })
     }

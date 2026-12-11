@@ -1,5 +1,5 @@
 use clap::{
-    ArgAction, CommandFactory, Parser,
+    ArgAction, CommandFactory, Parser, Subcommand,
     builder::{
         Styles,
         styling::{AnsiColor, Effects},
@@ -234,7 +234,7 @@ pub struct Arguments {
     /// Numeric columns are emitted as native types: integers (CRT, note/item number,
     /// CFOP, DI), floats (tax bases, rates, amounts) and dates (DD/MM/YYYY in CSV,
     /// real Excel dates in XLSX). NCM stays textual to preserve leading zeros.
-    /// `<N/D>` and `*DIVERSOS*` are preserved as text where applicable.
+    /// empty cells and `*DIVERSOS*` are preserved as text where applicable.
     ///
     /// Example:
     ///
@@ -265,6 +265,10 @@ pub struct Arguments {
     /// Show intermediate runtime messages
     #[arg(short('v'), long("verbose"), default_value_t = false)]
     pub verbose: bool,
+
+    /// Comandos especializados (mantém a CLI legada quando omitido).
+    #[command(subcommand)]
+    pub command: Option<RootCommand>,
 }
 
 impl Arguments {
@@ -305,5 +309,323 @@ impl Arguments {
         eprintln!("Generating completion file for {gnt:?}...");
         generate(gnt, &mut cmd, cmd_name, &mut stdout);
         process::exit(0);
+    }
+}
+
+/// Comandos de nível superior. A ausência de subcomando preserva a CLI histórica.
+#[derive(Subcommand, Debug)]
+pub enum RootCommand {
+    /// Auditoria independente de documentos fiscais (XML como fonte de verdade).
+    #[command(after_help = AUDIT_EXAMPLES)]
+    Audit(AuditArgs),
+}
+
+const AUDIT_EXAMPLES: &str = "\
+Exemplos de uso (dados ficticios):
+  # Auditar uma chave (detecta automaticamente documentos_fiscais-nfes.csv ou -ctes.csv no diretorio):
+  read-xml audit -k 35260111111111000191550010000001231000000123 -c pasta_csvs/ -x pasta_xmls/
+  read-xml audit chave 35260111111111000191550010000001231000000123 csv pasta_csvs/ xml pasta_xmls/
+
+  # Inspecionar o XML original completo de uma chave sem precisar de CSV:
+  read-xml audit -k 35260111111111000191550010000001231000000123 -x pasta_xmls/ --inspecionar-xml
+
+  # Auditar exibindo todas as tags XML originais no terminal:
+  read-xml audit -k 35260111111111000191550010000001231000000123 -c pasta_csvs/ -x pasta_xmls/ --mostrar-xml-completo
+
+  # Amostra deterministica (ex.: 200 NF-es com >= 20 itens, exibindo apenas o 1o divergente):
+  read-xml audit -a 200 -s 12345 -z 20 -t nfe -c pasta_csvs/ -x pasta_xmls/ --primeiro-divergente
+
+  # Amostra estratificada (20% maiores em no de itens) com ranking de colunas e exportacao das divergentes:
+  read-xml audit amostra documentos_fiscais-nfes.csv -a 50 -p 20 -s 1973 --so-divergentes --resumo-colunas --salvar-divergencias div.txt
+
+  # Auditar grafo DSU de CT-es (direto via -g ou subcomando grafo):
+  read-xml audit -g -a 30 -s 1973 -c pasta_csvs/ -x pasta_xmls/ --so-divergentes
+  read-xml audit grafo 35260111111111000191570010000004561000000456 -c pasta_csvs/ -x pasta_xmls/
+";
+
+#[derive(clap::Args, Debug, Default)]
+pub struct AuditArgs {
+    #[command(subcommand)]
+    pub command: Option<AuditCommand>,
+    #[command(flatten)]
+    pub options: AuditOptions,
+}
+
+/// Operações disponíveis no grupo `audit`.
+#[derive(Subcommand, Debug)]
+pub enum AuditCommand {
+    /// Audita uma ou mais chaves comparando o XML com o CSV.
+    Chave(AuditKeyArgs),
+    /// Seleciona e audita uma amostra determinística de chaves do CSV.
+    Amostra(AuditSampleArgs),
+    /// Audita relações e correlações transitivas de CT-e via grafo DSU.
+    Grafo(AuditGraphArgs),
+}
+
+#[derive(clap::Args, Debug, Default)]
+pub struct AuditKeyArgs {
+    /// Chave(s), arquivo CSV ou pares `csv DIR` / `xml DIR`.
+    #[arg(value_name = "CHAVE_OU_CSV", num_args = 0..)]
+    pub args: Vec<String>,
+}
+
+#[derive(clap::Args, Debug, Default)]
+pub struct AuditSampleArgs {
+    /// Arquivo CSV ou diretório contendo `documentos_fiscais-nfes.csv` / `-ctes.csv`.
+    #[arg(value_name = "CSV_OU_DIR")]
+    pub csv: Option<PathBuf>,
+}
+
+#[derive(clap::Args, Debug, Default)]
+pub struct AuditGraphArgs {
+    /// Chave(s) CT-e opcionais e/ou CSV (ou diretório).
+    #[arg(value_name = "CHAVE_OU_CSV", num_args = 0..)]
+    pub args: Vec<String>,
+}
+
+#[derive(clap::Args, Debug, Default, Clone)]
+pub struct AuditOptions {
+    /// Chave fiscal de 44 dígitos ou alfanuméricos (pode repetir -k).
+    #[arg(short = 'k', long = "key", value_name = "CHAVE", global = true, action = ArgAction::Append)]
+    pub keys: Vec<String>,
+
+    /// Arquivo CSV ou diretório onde procurar `documentos_fiscais-nfes.csv` e `-ctes.csv` (padrão: `.`).
+    #[arg(short = 'c', long = "csv", value_name = "CAMINHO", global = true)]
+    pub csv_path: Option<PathBuf>,
+
+    /// Arquivo `.zip`/`.xml` ou diretório onde procurar XMLs recursivamente (pode repetir -x / -d; padrão: `.`).
+    #[arg(
+        short = 'x',
+        short_alias = 'd',
+        long = "xml",
+        visible_alias = "dir",
+        value_name = "CAMINHO",
+        global = true,
+        action = ArgAction::Append
+    )]
+    pub xml: Vec<PathBuf>,
+
+    /// Quantidade de chaves na auditoria por amostragem.
+    #[arg(
+        short = 'a',
+        short_alias = 'n',
+        long = "amostra",
+        value_name = "N",
+        global = true
+    )]
+    pub amostra: Option<usize>,
+
+    /// Ativa auditoria do grafo DSU de correlações CT-e <-> NF-e / CT-e <-> CT-e.
+    #[arg(short = 'g', long = "grafo", global = true)]
+    pub grafo: bool,
+
+    /// Não constrói o grafo DSU (compara apenas chaves literais do próprio XML).
+    #[arg(long = "sem-grafo", global = true)]
+    pub sem_grafo: bool,
+
+    /// Semente para seleção reproduzível (padrão: 0).
+    #[arg(short = 's', long = "seed", value_name = "SEED", global = true)]
+    pub seed: Option<u64>,
+
+    /// Número mínimo de itens por NF-e na amostragem (padrão: 0).
+    #[arg(short = 'z', long = "min-itens", value_name = "Z", global = true)]
+    pub min_itens: Option<usize>,
+
+    /// Porcentagem (0 a 100) das vagas reservada às NF-es com mais itens na amostra.
+    #[arg(short = 'p', long = "porcentagem", value_name = "PCT", global = true)]
+    pub porcentagem: Option<f64>,
+
+    /// Filtra o tipo documental durante a seleção/resolução de CSV: nfe ou cte.
+    #[arg(short = 't', long = "tipo", value_parser = ["nfe", "cte"], global = true)]
+    pub tipo: Option<String>,
+
+    /// Diretório-base quando -x/-d não for informado (padrão: `.`).
+    #[arg(short = 'b', long = "base", value_name = "DIR", global = true)]
+    pub base: Option<PathBuf>,
+
+    /// Aceita diferenças causadas apenas por espaços consecutivos.
+    #[arg(long = "collapse-spaces", global = true)]
+    pub collapse_spaces: bool,
+
+    /// Exige correspondência exata de espaços consecutivos.
+    #[arg(long = "strict-spaces", global = true)]
+    pub strict_spaces: bool,
+
+    /// Exibe somente documentos e itens divergentes com suas tags XML.
+    #[arg(long = "so-divergentes", visible_alias = "conflitantes", global = true)]
+    pub conflitantes: bool,
+
+    /// Exibe os blocos XML originais relevantes (fonte da verdade) mesmo sem divergência.
+    #[arg(long = "mostrar-xml", visible_alias = "exibir-xml", global = true)]
+    pub mostrar_xml: bool,
+
+    /// Exibe o documento XML original completo (decodificado) com todas as tags.
+    #[arg(
+        long = "mostrar-xml-completo",
+        visible_alias = "xml-completo",
+        global = true
+    )]
+    pub mostrar_xml_completo: bool,
+
+    /// Exibe apenas o primeiro documento XML divergente encontrado e interrompe a busca.
+    #[arg(long = "primeiro-divergente", global = true)]
+    pub primeiro_divergente: bool,
+
+    /// Localiza e exibe o XML original da(s) chave(s) sem exigir arquivo CSV.
+    #[arg(long = "inspecionar-xml", global = true)]
+    pub inspecionar_xml: bool,
+
+    /// Salva as chaves divergentes em arquivo texto (uma chave por linha, sem aspas).
+    #[arg(long = "salvar-divergencias", value_name = "ARQUIVO", global = true)]
+    pub salvar_divergencias: Option<PathBuf>,
+
+    /// Exibe ranking de colunas com divergências ao auditar múltiplas chaves.
+    #[arg(long = "resumo-colunas", global = true)]
+    pub resumo_colunas: bool,
+
+    /// Aceita `0.0` no CSV para campos numéricos ausentes no XML (CSVs legados ContÁgil).
+    #[arg(long = "aceitar-zero-ausente", global = true)]
+    pub aceitar_zero_ausente: bool,
+
+    /// Modo silencioso: exibe apenas divergências resumidas e o balanço final.
+    #[arg(short = 'q', long = "quiet", global = true)]
+    pub quiet: bool,
+
+    /// Interrompe a auditoria imediatamente na primeira divergência encontrada.
+    #[arg(long = "fail-fast", global = true)]
+    pub fail_fast: bool,
+}
+
+impl AuditOptions {
+    pub fn seed_val(&self) -> u64 {
+        self.seed.unwrap_or(0)
+    }
+
+    pub fn min_itens_val(&self) -> usize {
+        self.min_itens.unwrap_or(0)
+    }
+
+    pub fn porcentagem_val(&self) -> f64 {
+        self.porcentagem.unwrap_or(0.0)
+    }
+
+    pub fn base_dir(&self) -> PathBuf {
+        self.base.clone().unwrap_or_else(|| PathBuf::from("."))
+    }
+}
+
+#[cfg(test)]
+mod audit_cli_tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn parses_direct_audit_flags_with_fictitious_keys() {
+        let args = Arguments::try_parse_from([
+            "read-xml",
+            "audit",
+            "-k",
+            "35260111111111000191550010000001231000000123",
+            "-c",
+            "pasta_csv",
+            "-x",
+            "pasta_xml",
+            "-a",
+            "10",
+            "-g",
+            "--mostrar-xml-completo",
+            "--primeiro-divergente",
+            "--resumo-colunas",
+        ])
+        .expect("CLI deve aceitar flags diretas em audit");
+        let Some(RootCommand::Audit(audit)) = args.command else {
+            panic!("subcomando audit esperado");
+        };
+        assert!(audit.command.is_none());
+        assert_eq!(audit.options.keys.len(), 1);
+        assert_eq!(audit.options.csv_path, Some(PathBuf::from("pasta_csv")));
+        assert_eq!(audit.options.xml, vec![PathBuf::from("pasta_xml")]);
+        assert_eq!(audit.options.amostra, Some(10));
+        assert!(audit.options.grafo);
+        assert!(audit.options.mostrar_xml_completo);
+        assert!(audit.options.primeiro_divergente);
+        assert!(audit.options.resumo_colunas);
+    }
+
+    #[test]
+    fn parses_subcommand_audit_chave_with_csv_xml_tokens_and_global_flags() {
+        let args = Arguments::try_parse_from([
+            "read-xml",
+            "audit",
+            "chave",
+            "35260111111111000191550010000001231000000123",
+            "csv",
+            "pasta_csv",
+            "xml",
+            "pasta_xml",
+            "--so-divergentes",
+        ])
+        .expect("CLI deve aceitar tokens csv/xml e flags globais apos subcomando");
+        let Some(RootCommand::Audit(audit)) = args.command else {
+            panic!("subcomando audit esperado");
+        };
+        let Some(AuditCommand::Chave(key_args)) = audit.command else {
+            panic!("subcomando chave esperado");
+        };
+        assert_eq!(key_args.args.len(), 5);
+        assert!(audit.options.conflitantes);
+    }
+
+    #[test]
+    fn parses_sample_with_n_alias_and_d_alias() {
+        let args = Arguments::try_parse_from([
+            "read-xml",
+            "audit",
+            "amostra",
+            "documentos_ficticios.csv",
+            "-n",
+            "30",
+            "-s",
+            "1973",
+            "-z",
+            "3",
+            "-p",
+            "20",
+            "-d",
+            "xmls",
+        ])
+        .expect("CLI deve aceitar aliases -n e -d");
+        let Some(RootCommand::Audit(audit)) = args.command else {
+            panic!("subcomando audit esperado");
+        };
+        assert_eq!(audit.options.amostra, Some(30));
+        assert_eq!(audit.options.seed_val(), 1973);
+        assert_eq!(audit.options.min_itens_val(), 3);
+        assert!((audit.options.porcentagem_val() - 20.0).abs() < f64::EPSILON);
+        assert_eq!(audit.options.xml, vec![PathBuf::from("xmls")]);
+    }
+
+    #[test]
+    fn audit_csv_nao_colide_com_csv_booleano_da_raiz() {
+        Arguments::command().debug_assert();
+        let args = Arguments::try_parse_from([
+            "read-xml",
+            "audit",
+            "-k",
+            "35260111111111000191550010000001231000000123",
+            "-c",
+            "pasta_ficticia",
+            "-x",
+            "xmls_ficticios",
+        ])
+        .expect("audit -c DIR deve parsear");
+        assert!(!args.csv);
+        let Some(RootCommand::Audit(audit)) = args.command else {
+            panic!("audit esperado")
+        };
+        assert_eq!(
+            audit.options.csv_path,
+            Some(PathBuf::from("pasta_ficticia"))
+        );
     }
 }
