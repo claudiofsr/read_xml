@@ -203,14 +203,25 @@ fn inspect_zip_xml_count(path: &Path) -> u64 {
 
 /// Filtra as fontes que contêm XML: `.zip` com pelo menos um `.xml` (direto ou aninhado)
 /// e arquivos `.xml` soltos, retornando `(fontes_com_xml, qtd_zips_ignorados_sem_xml, total_entradas)`.
+/// Filtra as fontes que contêm XML: `.zip` com pelo menos um `.xml` (direto ou aninhado)
+/// e arquivos `.xml` soltos, retornando `(fontes_com_xml, qtd_zips_ignorados_sem_xml, total_entradas)`.
+///
+/// # Contrato de memória (não paralelizar)
+///
+/// Iteração **sequencial** obrigatória (`zip_paths.iter()`). Cada
+/// `ZipArchive::new` materializa o Central Directory do `.zip` em RAM; varrer
+/// os caminhos um a um garante que apenas um índice central fique vivo por
+/// vez durante a pré-varredura, controlando o pico de memória em lotes com
+/// centenas ou milhares de `.zip`s. O paralelismo de CPU permanece concentrado
+/// *intra*-ZIP em [`for_each_xml`].
 pub fn partition_sources_with_xml(zip_paths: &[PathBuf]) -> (Vec<PathBuf>, usize, u64) {
-    let counts: Vec<u64> = zip_paths.iter().map(|p| inspect_zip_xml_count(p)).collect();
-
     let mut active = Vec::with_capacity(zip_paths.len());
     let mut skipped = 0usize;
     let mut total_entries = 0u64;
 
-    for (path, count) in zip_paths.iter().zip(counts) {
+    // Sequencial de propósito: ver contrato de memória acima.
+    for path in zip_paths.iter() {
+        let count = inspect_zip_xml_count(path);
         if count > 0 {
             active.push(path.clone());
             total_entries += count;
