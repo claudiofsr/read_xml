@@ -414,7 +414,7 @@ where
     let mut max_length: HashMap<usize, usize> = HashMap::new();
 
     let width_min = 10;
-    let width_max = 150;
+    let width_max = 160;
     let adjustment = 1.4;
 
     column_names
