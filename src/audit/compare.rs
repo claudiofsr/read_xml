@@ -809,7 +809,8 @@ fn extract_cte_pretty_blocks(
 
 fn map_det_tag_key(group: Option<&str>, tag: &str) -> Option<String> {
     match (group, tag) {
-        (Some("ICMS"), "vBC" | "pICMS" | "vICMS") => Some(format!("ICMS_{tag}")),
+        (Some("ICMS"), "vBC" | "pICMS") => Some(format!("ICMS_{tag}")),
+        (Some("ICMS"), "vICMS" | "vICMSMono") => Some("ICMS_vICMS".to_string()),
         (Some("PIS"), "CST" | "vPIS") => Some(format!("PIS_{tag}")),
         (Some("COFINS"), "CST" | "vCOFINS") => Some(format!("COFINS_{tag}")),
         (Some("IPI"), "vIPI") => Some("IPI_vIPI".to_string()),
@@ -990,7 +991,7 @@ fn fmt_cst_xml_state(code: Option<u8>, state: TagState) -> (Option<String>, Stri
 }
 
 fn append_full_xml_section(out: &mut Vec<String>, bytes: &[u8]) {
-    out.push("\n  __DASH3__ XML original completo (fonte da verdade) __DASH3__".to_string());
+    out.push("\n  --- XML original completo (fonte da verdade) ---".to_string());
     out.push(decode_xml_original(bytes).trim_end().to_string());
 }
 
@@ -1460,7 +1461,7 @@ pub fn auditar_nfe(
                 && let Some(ref pb) = pretty_blocks
                 && let Some(xml_txt) = pb.get(&format!("det:{}", block.n_str))
             {
-                out.push("    __DASH3__ Tags XML do item (fonte da verdade) __DASH3__".to_string());
+                out.push("    --- Tags XML do item (fonte da verdade) ---".to_string());
                 for ln in xml_txt.lines() {
                     out.push(format!("    {ln}"));
                 }
@@ -1497,7 +1498,7 @@ pub fn auditar_nfe(
         && let Some(ref pb) = pretty_blocks
         && let Some(total_txt) = pb.get("total")
     {
-        out.push("\n  __DASH3__ Tags XML de <total> / <ide/tpNF> __DASH3__".to_string());
+        out.push("\n  --- Tags XML de <total> / <ide/tpNF> ---".to_string());
         if let Some(tp_txt) = pb.get("tpNF") {
             out.push(format!("  {tp_txt}"));
         }
@@ -2006,7 +2007,7 @@ pub fn auditar_cte(
                     && let Some(xml_txt) = blocks.get(bname)
                 {
                     out.push(format!(
-                        "\n  __DASH3__ Tags XML de <{bname}> (fonte da verdade) __DASH3__"
+                        "\n  --- Tags XML de <{bname}> (fonte da verdade) ---"
                     ));
                     for ln in xml_txt.lines() {
                         out.push(format!("  {ln}"));

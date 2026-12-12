@@ -620,11 +620,16 @@ pub fn convert_cte_to_receita(cte: &InfoCte, options: impl Into<ReceitaOptions>)
 
     let cfop = cte.cfop.map(|c| c.to_string()).unwrap_or_default();
     let valor_total = moeda(cte.valor_total);
+    let entrada_saida = if cfop.is_empty() {
+        String::new()
+    } else {
+        entrada_ou_saida(cfop_is_entrada(&cfop))
+    };
 
     DocsFiscais {
         contribuinte_cnpj,
         contribuinte_nome,
-        entrada_ou_saida: entrada_ou_saida(cfop_is_entrada(&cfop)),
+        entrada_ou_saida: entrada_saida,
         participante_cnpj,
         participante_nome,
         regime_tributario: cte.emitente_crt.map(u64::from),
@@ -771,11 +776,12 @@ pub fn convert_nfe_chunk_to_receita(
         return Vec::new();
     };
 
-    let is_entrada = match first.tp_nf.as_deref().map(str::trim) {
-        Some("0") => true,
-        Some("1") => false,
-        _ => cfop_is_entrada(&first.cfop.map(|c| c.to_string()).unwrap_or_default()),
+    let opt_entrada = match first.tp_nf.as_deref().map(str::trim) {
+        Some("0") => Some(true),
+        Some("1") => Some(false),
+        _ => first.cfop.map(|c| cfop_is_entrada(&c.to_string())),
     };
+    let is_entrada = opt_entrada.unwrap_or(false);
     let (participante_cnpj, participante_nome) = doc_e_nome(
         &first.destinatario_cnpj,
         &first.destinatario_cpf,
@@ -791,7 +797,7 @@ pub fn convert_nfe_chunk_to_receita(
     let base = DocsFiscais {
         contribuinte_cnpj,
         contribuinte_nome,
-        entrada_ou_saida: entrada_ou_saida(is_entrada),
+        entrada_ou_saida: opt_entrada.map_or_else(String::new, entrada_ou_saida),
         participante_cnpj,
         participante_nome,
         regime_tributario: first.emitente_crt.map(u64::from),
@@ -815,25 +821,10 @@ pub fn convert_nfe_chunk_to_receita(
     };
 
     let multi_item = chunk.len() > 1;
+    let totais = || chunk.iter().filter_map(|item| item.valor_total_nfe);
     let proporcionais = nfe_chunk_proportional_values(chunk);
-    let mut rows: Vec<DocsFiscais> = chunk
-        .iter()
-        .zip(&proporcionais)
-        .zip(1..)
-        .map(|((item, &proporcional), ordem)| {
-            let valor_item = moeda(tem_valor(item).then_some(proporcional));
-            DocsFiscais {
-                numero_item: Some(item.n_item.map_or(ordem, |n| n as u64)),
-                valor_total: if multi_item { Some(0.0) } else { valor_item },
-                valor_item,
-                ..linha_item(&base, item, is_entrada)
-            }
-        })
-        .collect();
-
-    if multi_item {
-        let totais = || chunk.iter().filter_map(|item| item.valor_total_nfe);
-        let total = totais()
+    let total_nota = if multi_item {
+        totais()
             .find(|&v| v > 0.0)
             .or_else(|| totais().next())
             .or_else(|| {
@@ -843,8 +834,32 @@ pub fn convert_nfe_chunk_to_receita(
                     .filter(|(item, _)| tem_valor(item))
                     .map(|(_, &v)| v)
                     .reduce(|a, b| a + b)
-            });
-        let resumo = linha_resumo(base, &rows, moeda(total));
+            })
+    } else {
+        None
+    };
+
+    let mut rows: Vec<DocsFiscais> = chunk
+        .iter()
+        .zip(&proporcionais)
+        .zip(1..)
+        .map(|((item, &proporcional), ordem)| {
+            let valor_item = moeda(tem_valor(item).then_some(proporcional));
+            DocsFiscais {
+                numero_item: Some(item.n_item.map_or(ordem, |n| n as u64)),
+                valor_total: if multi_item {
+                    total_nota.map(|_| 0.0)
+                } else {
+                    valor_item
+                },
+                valor_item,
+                ..linha_item(&base, item, is_entrada)
+            }
+        })
+        .collect();
+
+    if multi_item {
+        let resumo = linha_resumo(base, &rows, moeda(total_nota));
         rows.insert(0, resumo);
     }
 
@@ -919,7 +934,7 @@ fn linha_resumo(base: DocsFiscais, itens: &[DocsFiscais], valor_total: Option<f6
         cst_descricao_cofins: texto(|r| &r.cst_descricao_cofins),
         cst_descricao_pis: texto(|r| &r.cst_descricao_pis),
         valor_total,
-        valor_item: Some(0.0),
+        valor_item: valor_total.map(|_| 0.0),
         ..base
     }
 }
@@ -1355,5 +1370,37 @@ mod tests_receita {
         assert_eq!(rows[0].valor_total, Some(155.0));
         assert_eq!(rows[1].valor_item, Some(103.25));
         assert_eq!(rows[2].valor_item, Some(51.75));
+    }
+
+    #[test]
+    fn test_mandamento_02_ausente_nao_inventa_zero_nem_entrada_saida() {
+        let cte_vazio = InfoCte {
+            cte: Some("35260111111111000191570010000000011000000011".to_string()),
+            ..Default::default()
+        };
+        let row_cte = &ctes_to_receita(&[cte_vazio], false)[0];
+        assert_eq!(row_cte.valor_total, None);
+        assert_eq!(row_cte.valor_item, None);
+        assert_eq!(row_cte.entrada_ou_saida, "");
+
+        let nfe_vazia = vec![
+            InfoNfe {
+                nfe: Some("35260111111111000191550010000000021000000022".to_string()),
+                n_item: Some(1),
+                ..Default::default()
+            },
+            InfoNfe {
+                nfe: Some("35260111111111000191550010000000021000000022".to_string()),
+                n_item: Some(2),
+                ..Default::default()
+            },
+        ];
+        let rows_nfe = nfes_to_receita(&nfe_vazia, false);
+        assert_eq!(rows_nfe.len(), 3);
+        for row in &rows_nfe {
+            assert_eq!(row.valor_total, None);
+            assert_eq!(row.valor_item, None);
+            assert_eq!(row.entrada_ou_saida, "");
+        }
     }
 }

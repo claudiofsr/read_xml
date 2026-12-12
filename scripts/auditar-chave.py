@@ -1200,8 +1200,8 @@ def main() -> None:
         epilog="""\
 exemplos:
   # uma chave (NFe ou CTe; o tipo vem do modelo da chave)
-  %(prog)s 35240647960950012057550020001270621082121017 documentos_fiscais-nfes.csv
-  %(prog)s 35240300233065000187570520004731931004731930 documentos_fiscais-ctes.csv
+  %(prog)s 35240611111111000191550020001270621082121017 documentos_fiscais-nfes.csv
+  %(prog)s 35240311111111000191570520004731931004731930 documentos_fiscais-ctes.csv
 
   # 5 chaves aleatórias, reproduzíveis com a mesma semente
   %(prog)s -n 5 -s 42 documentos_fiscais-nfes.csv

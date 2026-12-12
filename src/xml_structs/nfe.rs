@@ -491,7 +491,7 @@ impl StructExtension for NfeProc {
 impl NfeProc {
     /// Retorna a versão declarada no nó inicial do protocolo de NF-e.
     pub fn get_versao(&self) -> Option<String> {
-        self.versao.clone()
+        self.versao.get_not_empty()
     }
 
     /// Extrai a chave de acesso da NF-e a partir dos metadados do protocolo ou atributo `@Id`.
@@ -544,7 +544,10 @@ impl StructExtension for Nfe {
             println!("nfe xml_path: {xml_path:?}");
             println!("nfe: {self:#?}\n");
         }
-        let versao = self.inf_nfe.as_ref().and_then(|inf| inf.versao.clone());
+        let versao = self
+            .inf_nfe
+            .as_ref()
+            .and_then(|inf| inf.versao.get_not_empty());
         Information::Nfe(self.get_infos(self.get_chave_from_id(), versao))
     }
 }

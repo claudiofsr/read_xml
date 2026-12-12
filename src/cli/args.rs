@@ -105,7 +105,7 @@ pub struct Arguments {
     )]
     pub delimiter: char,
 
-    /// Match original Receita Federal CSVs strictly: *DIVERSOS* on CTe rows and <N/D> on NFe rows (-r)
+    /// Match original Receita Federal CSVs strictly: *DIVERSOS* on CTe rows with 2+ linked NFes (-r)
     #[arg(long("diversos"), requires = "receita", default_value_t = false)]
     pub diversos: bool,
 

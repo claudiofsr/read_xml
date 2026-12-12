@@ -691,26 +691,24 @@ impl InfoCte {
         self.v_icms_st = imposto.and_then(Imposto::get_v_icms_st_cte);
     }
 
-    /// Consolida as chaves de todos os CT-es correlacionados declarados.
+    /// Consolida as chaves de todos os CT-es/GTV-es/CT-es OS correlacionados declarados.
     pub fn get_correlated_ctes(&self) -> Vec<String> {
         [&self.cte_complementar, &self.cte_anteriores]
             .into_iter()
             .flatten()
-            // filtrar chave CT-e (modelo 57)
-            .filter(|chave| chave.get(20..22) == Some("57"))
+            .filter(|chave| matches!(chave.get(20..22), Some("57" | "64" | "67")))
             .cloned()
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect()
     }
 
-    /// Consolida as chaves de todas as NF-es correlacionadas declaradas.
+    /// Consolida as chaves de todas as NF-es/NFC-es correlacionadas declaradas.
     pub fn get_correlated_nfes(&self) -> Vec<String> {
         [&self.remetente_nfes, &self.nfes_vinculados]
             .into_iter()
             .flatten()
-            // filtrar chave NF-e (modelo 55)
-            .filter(|chave| chave.get(20..22) == Some("55"))
+            .filter(|chave| matches!(chave.get(20..22), Some("55" | "65")))
             .cloned()
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -966,7 +964,7 @@ impl Cte {
             .or_else(|| compl.and_then(Compl::get_local_entrega_nome));
 
         let mut info_cte = InfoCte {
-            versao: inf_cte.and_then(|inf| inf.versao.clone()),
+            versao: inf_cte.and_then(|inf| inf.versao.get_not_empty()),
             tomador_codigo: inf_cte.and_then(|inf| inf.ide.get_cod_tomador()),
             cte: ch_cte,
             doc_tipo: "CTe".to_string(),
@@ -983,7 +981,7 @@ impl Cte {
             cte_complementar,
             cte_anteriores,
             nfes_vinculados,
-            valor_total: inf_cte.map(|inf| inf.v_prest.v_tprest),
+            valor_total: inf_cte.and_then(|inf| inf.v_prest.v_tprest),
             ..Default::default()
         };
 
@@ -1117,10 +1115,18 @@ pub struct VPrest {
     pub text: Option<String>,
     #[serde(rename = "Comp", default)]
     pub comp: Option<Vec<Comp>>,
-    #[serde(rename = "vRec")]
-    pub v_rec: f64,
-    #[serde(rename = "vTPrest")]
-    pub v_tprest: f64,
+    #[serde(
+        rename = "vRec",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
+    pub v_rec: Option<f64>,
+    #[serde(
+        rename = "vTPrest",
+        default,
+        deserialize_with = "crate::deserialize_opt_f64"
+    )]
+    pub v_tprest: Option<f64>,
     #[serde(
         rename = "vTPrestLiq",
         default,
@@ -1263,7 +1269,7 @@ impl Gtve {
             .and_then(DetGtv::get_valor_total);
 
         let mut info_cte = InfoCte {
-            versao: inf.and_then(|i| i.versao.clone()),
+            versao: inf.and_then(|i| i.versao.get_not_empty()),
             tomador_codigo: inf.and_then(|i| {
                 match i.ide.get_cod_tomador() {
                     Some(CodigoTomador::Expedidor) if i.ide.tomador.is_none() => {
@@ -1544,7 +1550,7 @@ impl CteSimp {
             .or_else(|| has_det_prest.then_some(sum_det_prest));
 
         let mut info_cte = InfoCte {
-            versao: inf.and_then(|i| i.versao.clone()),
+            versao: inf.and_then(|i| i.versao.get_not_empty()),
             tomador_codigo: inf
                 .and_then(|i| i.ide.get_cod_tomador())
                 .or_else(|| inf.and_then(|i| i.toma.as_ref().and(Some(CodigoTomador::Outros)))),
@@ -1886,7 +1892,7 @@ impl CteOs {
         nfes_vinculados.extend(ide_nfes);
 
         let mut info_cte = InfoCte {
-            versao: inf.and_then(|i| i.versao.clone()),
+            versao: inf.and_then(|i| i.versao.get_not_empty()),
             cte: ch_cte,
             doc_tipo: "CTeOS".to_string(),
             cancelado: None,
@@ -1905,7 +1911,9 @@ impl CteOs {
             data_emissao: inf.and_then(|i| i.ide.get_dt_emissao()),
             cte_complementar,
             nfes_vinculados,
-            valor_total: inf.and_then(|i| i.v_prest.as_ref()).map(|v| v.v_tprest),
+            valor_total: inf
+                .and_then(|i| i.v_prest.as_ref())
+                .and_then(|v| v.v_tprest),
             ..Default::default()
         };
 
@@ -2295,9 +2303,9 @@ mod tests_struct_order_independence {
     #[derive(Debug, Serialize, Deserialize, PartialEq, Default, Clone)]
     struct VPrestMock {
         #[serde(rename = "vTPrest")]
-        v_tprest: f64,
+        v_tprest: Option<f64>,
         #[serde(rename = "vRec")]
-        v_rec: f64,
+        v_rec: Option<f64>,
     }
 
     #[derive(Debug, Serialize, Deserialize, PartialEq, Default, Clone)]
@@ -2418,7 +2426,7 @@ mod tests_struct_order_independence {
         );
 
         // Campos obrigatórios carregados com sucesso independente da posição física na stream
-        assert_eq!(info_a.v_prest.v_tprest, 850.50);
+        assert_eq!(info_a.v_prest.v_tprest, Some(850.50));
         assert_eq!(info_a.ide.c_ct, Some("13221009".to_string()));
     }
 }
@@ -2633,8 +2641,8 @@ mod tests_gtve_and_cte_simp {
 
     #[test]
     fn correlated_nfes_accepts_only_model_55() {
-        const NFE: &str = "35240383630053000385550010000000011000000011";
-        const CTE: &str = "35240383630053000385570000013418421234941794";
+        const NFE: &str = "35240311111111000191550010000000011000000011";
+        const CTE: &str = "35240311111111000191570000000000021000000022";
 
         assert_eq!(NFE.len(), 44);
         assert_eq!(CTE.len(), 44);
@@ -2648,5 +2656,36 @@ mod tests_gtve_and_cte_simp {
         };
 
         assert_eq!(info.get_correlated_nfes(), vec![NFE.to_string()]);
+    }
+
+    #[test]
+    fn test_mandamento_02_cte_vprest_vazio_ou_zero_e_modelos_correlacionados() {
+        let k_cte = "35260111111111000191570010000000011000000011";
+        let xml_vazio = format!(
+            r#"<cteProc versao=""><CTe><infCte Id="CTe{k_cte}" versao="">
+<ide><nCT>1</nCT></ide>
+<vPrest><vTPrest/><vRec/></vPrest>
+<imp><ICMS><ICMS40><CST>40</CST></ICMS40></ICMS></imp>
+</infCte></CTe><protCTe><infProt><chCTe>{k_cte}</chCTe><cStat>100</cStat></infProt></protCTe></cteProc>"#
+        );
+        let p_vazio: CteProc = from_str(&xml_vazio).unwrap();
+        let i_vazio = p_vazio.get_info();
+        assert_eq!(i_vazio.valor_total, None);
+        assert_eq!(i_vazio.versao, None);
+
+        let xml_zero = xml_vazio.replace("<vTPrest/>", "<vTPrest>0.00</vTPrest>");
+        let p_zero: CteProc = from_str(&xml_zero).unwrap();
+        assert_eq!(p_zero.get_info().valor_total, Some(0.0));
+
+        let k_nfce = "35260111111111000191650010000000101000000101".to_string();
+        let k_gtve = "35260111111111000191640010000000201000000202".to_string();
+        let k_cteos = "35260111111111000191670010000000301000000303".to_string();
+        let info = InfoCte {
+            nfes_vinculados: vec![k_nfce.clone(), k_gtve.clone()],
+            cte_complementar: vec![k_gtve.clone(), k_cteos.clone()],
+            ..Default::default()
+        };
+        assert_eq!(info.get_correlated_nfes(), vec![k_nfce]);
+        assert_eq!(info.get_correlated_ctes(), vec![k_gtve, k_cteos]);
     }
 }

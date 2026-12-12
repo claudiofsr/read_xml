@@ -9,10 +9,11 @@ Motor de alta performance em Rust para leitura recursiva em streaming de documen
 Os arquivos `.xml` autorizados são tratados como a **única fonte da verdade**:
 
 1. **Reter informações existentes no XML**: extrair integralmente valores, tributos, despesas acessórias (`vOutro`), `det/vItem`, `ICMS60` (CT-e), `ICMS61` (monofásico), `ICMSOutraUF`, `clEnq`, `vICMSSTDeson` e metadados fiscais conforme o documento original.
-2. **Distinguir rigorosamente ausência, zero real e tag vazia**: campos inexistentes ou sem valor explícito no XML (`<vDesc/>`) permanecem ausentes (`<N/D>` no layout `-r` e vazio no CSV bruto) — nunca inventados ou convertidos em `0.0`. Quando o XML informa zero explícito (`<vDesc>0.00</vDesc>`), o zero real é preservado integralmente.
+2. **Distinguir rigorosamente ausência, zero real e tag vazia**: campos inexistentes ou sem valor explícito no XML (`<vDesc/>`) permanecem **ausentes** (célula vazia tanto no CSV bruto quanto no layout `-r` e no XLSX) — nunca inventados, convertidos em `0.0` ou preenchidos com `<N/D>`. Quando o XML informa zero explícito (`<vDesc>0.00</vDesc>`), o zero real é preservado integralmente.
 3. **Não omitir dados existentes no XML**: preservar dados de remetente, destinatário, tomador, percurso, observações (`xObs` / `infAdic`) e chaves correlacionadas (CT-es e NF-es).
-4. **Não sobrescrever campos cadastrais**: preservar nomes (`xNome`) e municípios (`xMun`) originais do XML, aplicando votação canônica apenas como *fallback* quando ausentes (`<N/D>`).
+4. **Não sobrescrever campos cadastrais**: preservar nomes (`xNome`) e municípios (`xMun`) originais do XML, aplicando votação canônica apenas como *fallback* quando ausentes (célula vazia).
 5. **Não aplicar inferências divergentes do XML**: manter estrita a Tabela 4.3.7 da EFD-Contribuições (Natureza da Base de Cálculo somente para CSTs geradores de crédito `50..=56` e `60..=66`) e calcular o valor total do item pela prioridade oficial **`det/vItem` -> fórmula VB01-10 / W16-10** (respeitando `indTot=0` e `VB01-20` para `tpOp=2`), recorrendo a rateio proporcional apenas se o item não possuir componentes suficientes.
+6. **Isolamento de cancelados e fidelidade do grafo**: documentos cancelados não participam das arestas nem dos componentes conexos do grafo DSU, garantindo paridade estrita entre os modos em memória (`-r`), *out-of-core* (`-rb`) e o auditor nativo (`read-xml audit -g`).
 
 ---
 
@@ -33,7 +34,7 @@ Em estrita conformidade com a legislação tributária brasileira vigente em **d
 - **CT-e / GTV-e / CT-e Simplificado / CT-e OS (Item único `1`)**: igual ao valor total da prestação (`<vPrest><vTPrest>`, `<total><vTPrest>` ou soma de `<detGTV><infEspecie><vEspecie>`).
 - **NF-e / NFC-e com 1 único item (`det.len() == 1`)**: igual ao valor total da nota (`<ICMSTot><vNF>` ou `<total><vNFTot>`).
 - **NF-e / NFC-e com múltiplos itens (`det.len() > 1`)**:
-  - **Linha sintética `Item 0` (totalizador)**: `Valor Total : NF (Todos) SOMA = vNF`, `Valor da Nota Proporcional : NF Item (Todos) SOMA = 0.00` e demais campos de item preservados como `<N/D>`.
+  - **Linha sintética `Item 0` (totalizador)**: `Valor Total : NF (Todos) SOMA = vNF`, `Valor da Nota Proporcional : NF Item (Todos) SOMA = 0.00`, campos comuns idênticos preservados (ou `*DIVERSOS*` quando distintos entre itens) e valores monetários/tributários exclusivos de item mantidos ausentes (célula vazia).
   - **Linhas dos itens `1..N`**: `Valor Total : NF (Todos) SOMA = 0.00` e `Valor da Nota Proporcional : NF Item (Todos) SOMA` pela prioridade **`det/vItem` -> fórmula `VB01-10`/`W16-10` -> rateio proporcional a `vNF`** (quando `|Soma(vItem) - vNF| > R$ 0,02`).
 
 ---
@@ -70,7 +71,7 @@ cargo install --path=.
 | `-b, --buffer` | Execução *out-of-core* em disco (limita pico de RAM e força Excel `constant`) |
 | `-r, --receita` | Converte saída de CT-e e NF-e para o layout de 56 colunas |
 | `-f, --filtro <ARQUIVO>` | Filtra documentos pelas chaves de 44 caracteres listadas em arquivo texto |
-| `--diversos` | Com `-r`: usa `*DIVERSOS*` em CT-es e `<N/D>` em NF-es (padrão ContÁgil) |
+| `--diversos` | Com `-r`: usa `*DIVERSOS*` em CT-es com 2+ NF-es vinculadas |
 | `--collapse-spaces` | Colapsa dois ou mais espaços consecutivos em um único espaço |
 | `-k, --keep-escapes` | Mantém sequências literais (`\n`, `\r`, `\t`) intactas |
 | `-i, --itens <ITENS>` | Quantidade máxima de itens NCM/Tomador consolidados (padrão: `100`) |
@@ -84,7 +85,7 @@ cargo install --path=.
 
 ### 2. Auditoria Nativa (`read-xml audit`)
 
-Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou soltos), validando todos os campos fiscais, cálculo `VB01-10`, CSTs RFB, os 3 estados do Mandamento 02 (`∅`, `∅ (tag vazia)`, `0.00`) e o grafo DSU de correlações transitivas de CT-e.
+Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou soltos), validando todos os campos fiscais, cálculo `VB01-10`, CSTs RFB, os 3 estados do Mandamento 02 (`∅`, `∅ (tag vazia)`, `0.00`) e o grafo DSU de correlações transitivas de CT-e (compatível tanto com CSVs do `read-xml` quanto com CSVs legados que contenham `<N/D>`).
 
 | Opção / Subcomando | Descrição |
 | :--- | :--- |
@@ -97,7 +98,7 @@ Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou so
 | `-s, --seed <SEED>` | Semente determinística para a amostragem (padrão: `0`) |
 | `-z, --min-itens <Z>` | NF-e: sorteia apenas notas com ao menos `Z` itens |
 | `-p, --porcentagem <PCT>` | Reserva `%` das vagas da amostra às NF-es com mais itens |
-| `-t, --tipo <nfe\|cte>` | Filtra o tipo documental e orienta a detecção automática de CSV |
+| `-t, --tipo <nfe|cte>` | Filtra o tipo documental e orienta a detecção automática de CSV |
 | `--mostrar-xml` | Exibe blocos XML originais relevantes (`<det>`, `<total>`, `<ide>`, `<imp>`, etc.) |
 | `--mostrar-xml-completo` | Exibe o documento XML original completo decodificado (alias: `--xml-completo`) |
 | `--inspecionar-xml` | Localiza e exibe o XML original da(s) chave(s) sem exigir arquivo CSV |
@@ -109,7 +110,7 @@ Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou so
 | `--collapse-spaces` / `--strict-spaces` | Controla tolerância a múltiplos espaços consecutivos |
 | `-q, --quiet` / `--fail-fast` | Saída compacta / interrompe na primeira divergência |
 
-#### Exemplos Práticos (com chaves fictícias)
+### Exemplos Práticos (com chaves fictícias)
 
 ```bash
 # Extrair XMLs em modo out-of-core no layout de 56 colunas
@@ -136,7 +137,7 @@ read-xml audit -g -a 50 -s 1973 -c pasta_csv/ -x pasta_xml/ --so-divergentes --r
 ```text
 read_xml/
 ├── scripts/                          # Scripts auxiliares de auditoria e tabelas oficiais
-├── tests/                            # Testes de integração e regressão (fictícios)
+├── tests/                            # Testes de integração e regressão (dados fictícios)
 └── src/
     ├── main.rs                       # Ponto de entrada e despacho CLI
     ├── lib.rs                        # Fachada pública da biblioteca
