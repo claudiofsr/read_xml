@@ -21,7 +21,7 @@ use std::{
 };
 
 use crate::{
-    CsvWriter, DocsFiscais, ExcelMemoryMode, InfoExtension, SanitizeSliceExt, SanitizeText,
+    ColecaoFiscal, CsvWriter, ExcelMemoryMode, InfoExtension, SanitizeSliceExt, SanitizeText,
     XmlParserResult, write_xlsx,
 };
 
@@ -78,7 +78,7 @@ pub struct ExecutionCounts {
 impl ExecutionCounts {
     pub fn from_docs(
         xml_total: usize,
-        docs: &DocsFiscais,
+        docs: &ColecaoFiscal,
         eventos_cte: usize,
         eventos_nfe: usize,
         cancel_cte: usize,

@@ -2622,6 +2622,6 @@ mod tests_gtve_and_cte_simp {
         assert_eq!(info.nfes_vinculados, vec![nfe_key.to_string()]);
         assert_eq!(info.get_correlated_nfes(), vec![nfe_key.to_string()]);
         let rec = crate::ctes_to_receita(&[info], false);
-        assert_eq!(rec[0].inf_nfe_chave, nfe_key);
+        assert_eq!(rec[0].chave_de_acesso.as_deref(), Some(nfe_key));
     }
 }

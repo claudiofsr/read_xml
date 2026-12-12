@@ -7,7 +7,7 @@
 //! - EFD-Contribuições Tabela 4.3.7 (ADE Cofis nº 34/2010).
 
 use read_xml::{
-    InfoReceita, ReceitaXlsx, cte::CteProc, ctes_to_receita, lookup_natureza_bc_desc, nfe::NfeProc,
+    DocsFiscais, Valor, cte::CteProc, ctes_to_receita, lookup_natureza_bc_desc, nfe::NfeProc,
     nfes_to_receita,
 };
 
@@ -49,14 +49,14 @@ fn test_lei_w16_10_ind_tot_zero_e_deducao_condicional() {
     let proc: NfeProc = quick_xml::de::from_str(xml).expect("parse NF-e");
     let rows = nfes_to_receita(&proc.get_infos(), false);
     assert_eq!(rows.len(), 4);
-    assert_eq!(rows[0].numero_item.num(), Some(0));
-    assert_eq!(rows[0].valor_total.num(), Some(1597.0));
+    assert_eq!(rows[0].numero_item, Some(0));
+    assert_eq!(rows[0].valor_total, Some(1597.0));
     // Item 1: 1000 - 20 + 50 + 10 + 5 + 100 + 12 = 1157.00
-    assert_eq!(rows[1].valor_nota_proporcional.num(), Some(1157.0));
+    assert_eq!(rows[1].valor_item, Some(1157.0));
     // Item 2: indTot=0 -> contribuição ao total = 0.00, mantendo v_prod original no domínio
-    assert_eq!(rows[2].valor_nota_proporcional.num(), Some(0.0));
+    assert_eq!(rows[2].valor_item, Some(0.0));
     // Item 3: 500 - 60 = 440.00
-    assert_eq!(rows[3].valor_nota_proporcional.num(), Some(440.0));
+    assert_eq!(rows[3].valor_item, Some(440.0));
 }
 
 #[test]
@@ -86,9 +86,9 @@ fn test_lei_vb01_20_faturamento_direto_veiculos_novos_exclui_st() {
     let proc: NfeProc = quick_xml::de::from_str(xml).expect("parse NF-e tpOp=2");
     let rows = nfes_to_receita(&proc.get_infos(), false);
     assert_eq!(rows.len(), 3);
-    assert_eq!(rows[1].valor_nota_proporcional.num(), Some(80000.0));
-    assert_eq!(rows[1].icms_st_valor.num(), Some(6600.0));
-    assert_eq!(rows[2].valor_nota_proporcional.num(), Some(1000.0));
+    assert_eq!(rows[1].valor_item, Some(80000.0));
+    assert_eq!(rows[1].valor_icms_sub, Some(6600.0));
+    assert_eq!(rows[2].valor_item, Some(1000.0));
 }
 
 #[test]
@@ -124,11 +124,11 @@ fn test_lei_2026_ibs_cbs_is_nao_integram_vnf_e_nt_2026_008() {
     let proc: NfeProc = quick_xml::de::from_str(xml).expect("parse NF-e RTC 2026");
     let rows = nfes_to_receita(&proc.get_infos(), false);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].valor_total.num(), Some(1000.0));
-    assert_eq!(rows[0].valor_nota_proporcional.num(), Some(1000.0));
-    assert_eq!(rows[0].icms_valor.num(), Some(180.0));
-    let xlsx = ReceitaXlsx::from(&rows[0]);
-    assert!(xlsx.dia_emissao.0.is_some());
+    assert_eq!(rows[0].valor_total, Some(1000.0));
+    assert_eq!(rows[0].valor_item, Some(1000.0));
+    assert_eq!(rows[0].valor_icms, Some(180.0));
+    let xlsx = rows[0].clone().para_excel();
+    assert!(xlsx.dia_emissao.is_some());
 }
 
 #[test]
@@ -162,17 +162,17 @@ fn test_lei_cte_nt_2026_001_002_004_005_tipos_nativos() {
 </cteProc>"#;
 
     let proc: CteProc = quick_xml::de::from_str(xml).expect("parse CTe RTC 2026");
-    let rows: Vec<InfoReceita> = ctes_to_receita(&[proc.get_info()], false);
+    let rows: Vec<DocsFiscais> = ctes_to_receita(&[proc.get_info()], false);
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].crt.num(), Some(3));
-    assert_eq!(rows[0].numero_nota.num(), Some(2001));
-    assert_eq!(rows[0].codigo_cfop.num(), Some(5352));
-    assert_eq!(rows[0].valor_total.num(), Some(500.0));
-    assert_eq!(rows[0].icms_aliquota.num(), Some(0.12));
-    assert_eq!(rows[0].icms_valor.num(), Some(60.0));
-    assert_eq!(rows[0].codigo_ncm, "");
+    assert_eq!(rows[0].regime_tributario, Some(3));
+    assert_eq!(rows[0].num_doc, Some(2001));
+    assert_eq!(rows[0].cfop, Some(Valor::Unico(5352)));
+    assert_eq!(rows[0].valor_total, Some(500.0));
+    assert_eq!(rows[0].aliq_icms, Some(Valor::Unico(0.12)));
+    assert_eq!(rows[0].valor_icms, Some(60.0));
+    assert_eq!(rows[0].ncm, None);
     assert_eq!(
-        rows[0].inf_nfe_chave,
-        "35261011111111000191570010000019991000019991"
+        rows[0].chave_de_acesso.as_deref(),
+        Some("35261011111111000191570010000019991000019991")
     );
 }

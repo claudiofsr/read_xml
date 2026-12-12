@@ -24,11 +24,11 @@ use std::{
 };
 
 use crate::{
-    Arguments, CachedCompNfeSummary, CsvWriter, CteComponents, ExcelMemoryMode, FiscalSampler,
-    INDEFINIDO, InfoExtension, InfoReceita, Information, MultiProgressBar, OutputFilename,
-    ReceitaOptions, ReceitaXlsx, SampleConfig, SanitizeSliceExt, SanitizeText, SpillReceita,
-    UniqueIdentification, XmlParserResult, adicionar_eventos_cte, adicionar_eventos_nfe,
-    cmp_info_cte, cmp_info_efin, cmp_info_nfe, consolidate_ncm_items, consolidate_payer_items,
+    Arguments, CachedCompNfeSummary, CsvWriter, CteComponents, DocsFiscais, ExcelMemoryMode,
+    FiscalSampler, InfoExtension, Information, MultiProgressBar, OutputFilename, ReceitaOptions,
+    SampleConfig, SanitizeSliceExt, SanitizeText, UniqueIdentification, XmlParserResult,
+    adicionar_eventos_cte, adicionar_eventos_nfe, aplicar_nomes_canonicos, cmp_info_cte,
+    cmp_info_efin, cmp_info_nfe, consolidate_ncm_items, consolidate_payer_items,
     convert_cte_to_receita, convert_nfe_chunk_to_receita, for_each_xml,
     get_xml_serialized_from_bytes, partition_sources_with_xml,
     pipeline::{
@@ -1265,20 +1265,11 @@ fn export_ctes_ooc(
         let out_path = spill.file(&format!("sorted_cte_{p:03}.zst"));
         if arguments.receita {
             let cte_options = ReceitaOptions::new(arguments.diversos);
-            let mut rows: Vec<InfoReceita> = ctes
+            let mut rows: Vec<DocsFiscais> = ctes
                 .par_iter()
                 .map(|c| {
                     let mut r = convert_cte_to_receita(c, cte_options);
-                    if r.nome_contribuinte == INDEFINIDO
-                        && let Some(cn) = contrib_canon.get(&r.cnpj_contribuinte)
-                    {
-                        r.nome_contribuinte = cn.clone();
-                    }
-                    if r.nome_participante == INDEFINIDO
-                        && let Some(pn) = part_canon.get(&r.cpf_cnpj_participante)
-                    {
-                        r.nome_participante = pn.clone();
-                    }
+                    aplicar_nomes_canonicos(&mut r, contrib_canon, part_canon);
                     if arguments.collapse_spaces {
                         r.sanitize(true, !arguments.keep_escapes);
                     }
@@ -1286,8 +1277,7 @@ fn export_ctes_ooc(
                 })
                 .collect();
             sort_receita_rows(&mut rows);
-            let spill_rows: Vec<SpillReceita> = rows.iter().map(SpillReceita::from).collect();
-            write_vec_zst(&out_path, &spill_rows)?;
+            write_vec_zst(&out_path, &rows)?;
         } else {
             ctes.par_sort_by(cmp_info_cte);
             let spill_sorted: Vec<SpillCte> = ctes.into_iter().map(SpillCte::from).collect();
@@ -1299,7 +1289,7 @@ fn export_ctes_ooc(
     }
 
     if arguments.receita {
-        stream_merged_outputs::<SpillReceita, InfoReceita, ReceitaXlsx>(
+        stream_merged_outputs::<DocsFiscais, DocsFiscais, DocsFiscais>(
             &sorted_paths,
             arguments,
             "CTes",
@@ -1307,8 +1297,8 @@ fn export_ctes_ooc(
             base_path,
             pb,
             generated,
-            |s| Ok(InfoReceita::from(s)),
-            |r| ReceitaXlsx::from(&r),
+            Ok,
+            DocsFiscais::para_excel,
         )?;
     } else {
         stream_merged_outputs::<SpillCte, InfoCte, _>(
@@ -1381,7 +1371,7 @@ fn export_nfes_ooc(
                 .chunk_by(|a, b| a.nfe.is_some() && a.nfe == b.nfe)
                 .collect();
             let receita_options = ReceitaOptions::new(arguments.diversos);
-            let mut rows: Vec<InfoReceita> = chunks
+            let mut rows: Vec<DocsFiscais> = chunks
                 .par_iter()
                 .flat_map_iter(|chunk| convert_nfe_chunk_to_receita(chunk, receita_options))
                 .collect();
@@ -1389,8 +1379,7 @@ fn export_nfes_ooc(
                 rows.sanitize_par(true, !arguments.keep_escapes);
             }
             sort_receita_rows(&mut rows);
-            let spill_rows: Vec<SpillReceita> = rows.iter().map(SpillReceita::from).collect();
-            write_vec_zst(&out_path, &spill_rows)?;
+            write_vec_zst(&out_path, &rows)?;
         } else {
             let spill_sorted: Vec<SpillNfe> = nfes.into_iter().map(SpillNfe::from).collect();
             write_vec_zst(&out_path, &spill_sorted)?;
@@ -1401,7 +1390,7 @@ fn export_nfes_ooc(
     }
 
     if arguments.receita {
-        stream_merged_outputs::<SpillReceita, InfoReceita, ReceitaXlsx>(
+        stream_merged_outputs::<DocsFiscais, DocsFiscais, DocsFiscais>(
             &sorted_paths,
             arguments,
             "NFes",
@@ -1409,8 +1398,8 @@ fn export_nfes_ooc(
             base_path,
             pb,
             generated,
-            |s| Ok(InfoReceita::from(s)),
-            |r| ReceitaXlsx::from(&r),
+            Ok,
+            DocsFiscais::para_excel,
         )?;
     } else {
         stream_merged_outputs::<SpillNfe, InfoNfe, _>(

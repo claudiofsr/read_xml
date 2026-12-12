@@ -16,8 +16,8 @@ use std::{
 };
 
 use crate::{
-    INDEFINIDO, SpillReceita, XmlParserError, XmlParserResult, cmp_info_cte, cmp_info_efin,
-    cmp_info_nfe, cte::InfoCte, efinanceira::InfoEFinanceira, nfe::InfoNfe,
+    DocsFiscais, XmlParserError, XmlParserResult, cmp_info_cte, cmp_info_efin, cmp_info_nfe,
+    compare_receita_rows, cte::InfoCte, efinanceira::InfoEFinanceira, nfe::InfoNfe,
     xml_structs::tomador::CodigoTomador,
 };
 
@@ -196,39 +196,9 @@ pub trait MergeOrder {
     fn cmp_order(&self, other: &Self) -> Ordering;
 }
 
-impl MergeOrder for SpillReceita {
+impl MergeOrder for DocsFiscais {
     fn cmp_order(&self, other: &Self) -> Ordering {
-        // Idêntico a `compare_receita_rows` (<N/D> primeiro) e zero-allocation.
-        #[inline]
-        fn norm(s: &str) -> &str {
-            if s == INDEFINIDO { "" } else { s }
-        }
-        #[inline]
-        fn scl_key(v: &Result<u64, String>) -> (u8, u64, &str) {
-            match v {
-                Err(t) if t == INDEFINIDO => (0, 0, ""),
-                Ok(n) => (1, *n, ""),
-                Err(t) => (2, 0, t.as_str()),
-            }
-        }
-        macro_rules! txt {
-            ($f:ident) => {{
-                let o = norm(&self.$f).cmp(norm(&other.$f));
-                if o != Ordering::Equal {
-                    return o;
-                }
-            }};
-        }
-        macro_rules! scl {
-            ($f:ident) => {{
-                let o = scl_key(&self.$f).cmp(&scl_key(&other.$f));
-                if o != Ordering::Equal {
-                    return o;
-                }
-            }};
-        }
-        crate::receita_cmp_fields!(txt, scl);
-        Ordering::Equal
+        compare_receita_rows(self, other)
     }
 }
 
@@ -910,41 +880,6 @@ impl_merge_order_fields!(
 #[cfg(test)]
 mod tests_spill_order {
     use super::*;
-    use crate::{InfoReceita, ReceitaInt, compare_receita_rows};
-
-    #[test]
-    fn test_spill_receita_order_matches_compare_receita_rows() {
-        let r_nd = InfoReceita {
-            cnpj_contribuinte: "11.111.111/0001-91".to_string(),
-            observacoes: "<N/D>".to_string(),
-            crt: ReceitaInt::nd(),
-            numero_nota: ReceitaInt::Num(10),
-            ..Default::default()
-        };
-        let r_ast = InfoReceita {
-            cnpj_contribuinte: "11.111.111/0001-91".to_string(),
-            observacoes: "*OBS*".to_string(),
-            crt: ReceitaInt::Num(3),
-            numero_nota: ReceitaInt::Num(2),
-            ..Default::default()
-        };
-        let r_txt = InfoReceita {
-            cnpj_contribuinte: "11.111.111/0001-91".to_string(),
-            observacoes: "001".to_string(),
-            crt: ReceitaInt::Num(3),
-            numero_nota: ReceitaInt::Num(10),
-            ..Default::default()
-        };
-
-        let items = [&r_nd, &r_ast, &r_txt];
-        for a in items {
-            for b in items {
-                let sa = SpillReceita::from(a);
-                let sb = SpillReceita::from(b);
-                assert_eq!(sa.cmp_order(&sb), compare_receita_rows(a, b));
-            }
-        }
-    }
 
     #[test]
     fn test_spill_domain_roundtrip_postcard() {

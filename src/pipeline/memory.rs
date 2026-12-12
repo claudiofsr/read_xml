@@ -1,14 +1,14 @@
 //! # Motor de Execução em Memória (`In-Memory`)
 //!
-//! Lê todas as entradas `.xml` (de `.zip`s e de arquivos soltos) em paralelo para `DocsFiscais`
+//! Lê todas as entradas `.xml` (de `.zip`s e de arquivos soltos) em paralelo para `ColecaoFiscal`
 //! e executa o pipeline com máxima velocidade em RAM.
 
 use indicatif::MultiProgress;
 use std::{cell::RefCell, path::PathBuf, sync::Mutex};
 
 use crate::{
-    Arguments, DocsFiscais, ExcelMemoryMode, FiscalSampler, MultiProgressBar, OutputFilename,
-    ReceitaOptions, ReceitaXlsx, SampleConfig, SanitizeSliceExt, XmlParserResult,
+    Arguments, ColecaoFiscal, DocsFiscais, ExcelMemoryMode, FiscalSampler, MultiProgressBar,
+    OutputFilename, ReceitaOptions, SampleConfig, SanitizeSliceExt, XmlParserResult,
     adicionar_eventos_cte, adicionar_eventos_nfe, ctes_to_receita, for_each_xml,
     get_xml_serialized_from_bytes, nfes_to_receita, partition_sources_with_xml,
     pipeline::{
@@ -35,7 +35,7 @@ pub fn run_in_memory(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParserR
     let mut multi_progressbar = MultiProgressBar::default();
     multi_progressbar.add_parse_xml(&multi_progress, total_entries as usize)?;
 
-    let docs_mutex = Mutex::new(DocsFiscais::new());
+    let docs_mutex = Mutex::new(ColecaoFiscal::new());
     let xml_counter = std::sync::atomic::AtomicUsize::new(0);
     let ev_cte_total = std::sync::atomic::AtomicUsize::new(0);
     let ev_nfe_total = std::sync::atomic::AtomicUsize::new(0);
@@ -178,7 +178,7 @@ pub fn run_in_memory(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParserR
 
 /// Executa vinculação de eventos, deduplicação, ordenação, correlação e exportação tabular.
 pub fn process_and_export_docs(
-    mut docs_fiscais: DocsFiscais,
+    mut docs_fiscais: ColecaoFiscal,
     xml_total: usize,
     event_counts: (usize, usize, usize, usize),
     arguments: &Arguments,
@@ -354,8 +354,11 @@ pub fn process_and_export_docs(
             s.spawn(|_| {
                 ctes_res = match &receita_data {
                     Some((ctes_rec, _)) => {
-                        let typed: Vec<ReceitaXlsx> =
-                            ctes_rec.iter().map(ReceitaXlsx::from).collect();
+                        let typed: Vec<_> = ctes_rec
+                            .iter()
+                            .cloned()
+                            .map(DocsFiscais::para_excel)
+                            .collect();
                         exportar_xlsx(&typed, "CTes", ctes_label, &output.ctes, memory_mode, pb)
                     }
                     None => exportar_xlsx(
@@ -371,8 +374,11 @@ pub fn process_and_export_docs(
             s.spawn(|_| {
                 nfes_res = match &receita_data {
                     Some((_, nfes_rec)) => {
-                        let typed: Vec<ReceitaXlsx> =
-                            nfes_rec.iter().map(ReceitaXlsx::from).collect();
+                        let typed: Vec<_> = nfes_rec
+                            .iter()
+                            .cloned()
+                            .map(DocsFiscais::para_excel)
+                            .collect();
                         exportar_xlsx(&typed, "NFes", nfes_label, &output.nfes, memory_mode, pb)
                     }
                     None => exportar_xlsx(

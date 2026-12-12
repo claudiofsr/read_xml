@@ -31,7 +31,7 @@ pub trait KeysExtension {
 
 /// Repositório de documentos fiscais eletrônicos apurados durante a execução.
 #[derive(Debug, Default)]
-pub struct DocsFiscais {
+pub struct ColecaoFiscal {
     pub ctes: Vec<InfoCte>,
     pub nfes: Vec<InfoNfe>,
     pub eventos_cte: Vec<InfoCteEvento>,
@@ -41,7 +41,7 @@ pub struct DocsFiscais {
     pub efinanceiras: Vec<InfoEFinanceira>,
 }
 
-impl DocsFiscais {
+impl ColecaoFiscal {
     pub fn new() -> Self {
         Self::default()
     }
@@ -597,7 +597,7 @@ mod tests_docs_fiscais {
             ..Default::default()
         };
 
-        let mut docs = DocsFiscais {
+        let mut docs = ColecaoFiscal {
             ctes: vec![cte1, cte2],
             nfes: vec![nfe_a, nfe_b],
             ..Default::default()

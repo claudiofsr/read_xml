@@ -23,7 +23,7 @@ src/
 ├── core/                    # MOTOR DE REGRAS DE NEGÓCIO E DOMÍNIO FISCAL
 │   ├── mod.rs
 │   ├── aggregations.rs      # Agrupamentos analíticos por NCM/Tomador
-│   ├── docs_fiscais.rs      # Repositório consolidado (DocsFiscais)
+│   ├── docs_fiscais.rs      # Repositório consolidado (ColecaoFiscal)
 │   ├── event.rs             # Vinculação de eventos e cancelamentos
 │   ├── graph.rs             # Algoritmo DSU e fecho transitivo CT-e ↔ NF-e
 │   ├── information.rs       # Despachante de parsers (Information / StructExtension)

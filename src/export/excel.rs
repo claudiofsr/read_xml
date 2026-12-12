@@ -497,27 +497,21 @@ where
                 val as Option<bool> => {
                     val.map(|_b| 5) // "Sim" / "Não" / "True" / "False"
                 },
-                // Tipos Receita nativos (projeção XLSX) — medição zero-allocation
-                val as crate::ReceitaInt => {
-                    Some(match val {
-                        crate::ReceitaInt::Num(v) => count_u64_digits(*v),
-                        crate::ReceitaInt::Text(s) => s.chars_count(),
+                // Colunas de DocsFiscais que podem consolidar itens (*DIVERSOS*)
+                val as Option<crate::Valor<u64>> => {
+                    val.map(|v| match v {
+                        crate::Valor::Unico(n) => count_u64_digits(n),
+                        crate::Valor::Diversos => 10,
                     })
                 },
-                val as crate::ReceitaFloat => {
-                    Some(match val {
-                        crate::ReceitaFloat::Num(v) => count_f64_formatted_len(*v),
-                        crate::ReceitaFloat::Text(s) => s.chars_count(),
+                val as Option<crate::Valor<f64>> => {
+                    val.map(|v| match v {
+                        crate::Valor::Unico(n) => count_f64_formatted_len(n),
+                        crate::Valor::Diversos => 10,
                     })
                 },
-                val as crate::ReceitaDate => {
-                    Some(match val {
-                        crate::ReceitaDate::Date(_) => 10,
-                        crate::ReceitaDate::Text(s) => s.chars_count(),
-                    })
-                },
-                val as crate::ReceitaExcelDate => {
-                    val.0.map(count_date_len)
+                val as Option<crate::DataEmissao> => {
+                    val.map(|v| count_date_len(v.data))
                 },
             })
             // Fallback constante sem invocar format!

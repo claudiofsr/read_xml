@@ -12,7 +12,7 @@ use std::{
 };
 
 use crate::{
-    Arguments, DocsFiscais, Information, XmlParserError, XmlParserResult,
+    Arguments, ColecaoFiscal, Information, XmlParserError, XmlParserResult,
     xml_structs::{cte::InfoCte, efinanceira::InfoEFinanceira, nfe::InfoNfe},
 };
 
@@ -415,9 +415,9 @@ impl FiscalSampler {
         self.efin.merge(other.efin);
     }
 
-    /// Consolida a amostra final de documentos em `DocsFiscais`.
-    pub fn into_docs(self) -> DocsFiscais {
-        let mut docs = DocsFiscais::new();
+    /// Consolida a amostra final de documentos em `ColecaoFiscal`.
+    pub fn into_docs(self) -> ColecaoFiscal {
+        let mut docs = ColecaoFiscal::new();
         docs.ctes = self.ctes.into_items();
         docs.nfes = self.nfes.into_items().into_iter().flatten().collect();
         docs.efinanceiras = self.efin.into_items().into_iter().flatten().collect();
@@ -425,9 +425,9 @@ impl FiscalSampler {
     }
 }
 
-/// Filtra os eventos/cancelamentos já acumulados em `DocsFiscais` mantendo apenas
+/// Filtra os eventos/cancelamentos já acumulados em `ColecaoFiscal` mantendo apenas
 /// os correspondentes às chaves selecionadas na amostra.
-pub fn retain_events_for_sampled_docs(docs: &mut DocsFiscais) {
+pub fn retain_events_for_sampled_docs(docs: &mut ColecaoFiscal) {
     let cte_keys: HashSet<&str> = docs.ctes.iter().filter_map(|c| c.cte.as_deref()).collect();
     let nfe_keys: HashSet<&str> = docs.nfes.iter().filter_map(|n| n.nfe.as_deref()).collect();
 
