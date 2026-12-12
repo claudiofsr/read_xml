@@ -696,6 +696,8 @@ impl InfoCte {
         [&self.cte_complementar, &self.cte_anteriores]
             .into_iter()
             .flatten()
+            // filtrar chave CT-e (modelo 57)
+            .filter(|chave| chave.get(20..22) == Some("57"))
             .cloned()
             .collect::<BTreeSet<_>>()
             .to_vec()
@@ -706,9 +708,12 @@ impl InfoCte {
         [&self.remetente_nfes, &self.nfes_vinculados]
             .into_iter()
             .flatten()
+            // filtrar chave NF-e (modelo 55)
+            .filter(|chave| chave.get(20..22) == Some("55"))
             .cloned()
             .collect::<BTreeSet<_>>()
-            .to_vec()
+            .into_iter()
+            .collect()
     }
 
     /// Mescla chaves de CT-es relacionados preservando `cte_anteriores` fora de `cte_complementar`.
@@ -2623,5 +2628,24 @@ mod tests_gtve_and_cte_simp {
         assert_eq!(info.get_correlated_nfes(), vec![nfe_key.to_string()]);
         let rec = crate::ctes_to_receita(&[info], false);
         assert_eq!(rec[0].chave_de_acesso.as_deref(), Some(nfe_key));
+    }
+
+    #[test]
+    fn correlated_nfes_accepts_only_model_55() {
+        const NFE: &str = "35240383630053000385550010000000011000000011";
+        const CTE: &str = "35240383630053000385570000013418421234941794";
+
+        assert_eq!(NFE.len(), 44);
+        assert_eq!(CTE.len(), 44);
+        assert_eq!(&NFE[20..22], "55");
+        assert_eq!(&CTE[20..22], "57");
+
+        let info = InfoCte {
+            remetente_nfes: vec![NFE.to_string(), CTE.to_string()],
+            nfes_vinculados: vec![CTE.to_string()],
+            ..Default::default()
+        };
+
+        assert_eq!(info.get_correlated_nfes(), vec![NFE.to_string()]);
     }
 }
