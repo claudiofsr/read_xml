@@ -1,0 +1,177 @@
+# `read-xml`
+
+Motor de alta performance em Rust para leitura recursiva em streaming de documentos fiscais eletrônicos brasileiros (**NF-e**, **NFC-e**, **CT-e**, **GTV-e**, **CT-e Simplificado**, **CT-e OS**, **Eventos/Cancelamentos** e **e-Financeira**) diretamente dentro de arquivos `.zip` (inclusive `.zip` aninhados) e de arquivos `.xml` já descompactados, com correlação transitiva via grafo (`DSU` / *Union-Find*), auditoria nativa contra o XML (`read-xml audit`), exportação para **XLSX** / **CSV** (incluindo o layout de 56 colunas compatível com a Receita Federal), amostragem estratificada em streaming, auditoria de schemas (`-C`) e modo *out-of-core* (`-b`).
+
+---
+
+## Princípios de Fidelidade ao XML
+
+Os arquivos `.xml` autorizados são tratados como a **única fonte da verdade**:
+
+1. **Reter informações existentes no XML**: extrair integralmente valores, tributos, despesas acessórias (`vOutro`), `det/vItem`, `ICMS60` (CT-e), `ICMS61` (monofásico), `ICMSOutraUF`, `clEnq`, `vICMSSTDeson` e metadados fiscais conforme o documento original.
+2. **Distinguir rigorosamente ausência, zero real e tag vazia**: campos inexistentes ou sem valor explícito no XML (`<vDesc/>`) permanecem **ausentes** (célula vazia tanto no CSV bruto quanto no layout `-r` e no XLSX) — nunca inventados, convertidos em `0.0` ou preenchidos com `<N/D>`. Quando o XML informa zero explícito (`<vDesc>0.00</vDesc>`), o zero real é preservado integralmente.
+3. **Não omitir dados existentes no XML**: preservar dados de remetente, destinatário, tomador, percurso, observações (`xObs` / `infAdic`) e chaves correlacionadas (CT-es e NF-es).
+4. **Não sobrescrever campos cadastrais**: preservar nomes (`xNome`) e municípios (`xMun`) originais do XML, aplicando votação canônica apenas como *fallback* quando ausentes (célula vazia).
+5. **Não aplicar inferências divergentes do XML**: manter estrita a Tabela 4.3.7 da EFD-Contribuições (Natureza da Base de Cálculo somente para CSTs geradores de crédito `50..=56` e `60..=66`) e calcular o valor total do item pela prioridade oficial **`det/vItem` -> fórmula VB01-10 / W16-10** (respeitando `indTot=0` e `VB01-20` para `tpOp=2`), recorrendo a rateio proporcional apenas se o item não possuir componentes suficientes.
+6. **Isolamento de cancelados e fidelidade do grafo**: documentos cancelados não participam das arestas nem dos componentes conexos do grafo DSU, garantindo paridade estrita entre os modos em memória (`-r`), *out-of-core* (`-rb`) e o auditor nativo (`read-xml audit -g`).
+
+---
+
+## Base Legal e Cálculo do Valor da Nota Proporcional
+
+Em estrita conformidade com a legislação tributária brasileira vigente em **dezembro de 2026**:
+
+- **Lei Complementar nº 87/1996 (Lei Kandir, art. 13, § 1º)** — integra frete, seguro e demais despesas acessórias cobradas do destinatário na base da operação: https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp87.htm
+- **Lei nº 10.833/2003 (art. 1º, § 3º, V, "a")** — exclusão dos descontos incondicionais concedidos na nota fiscal: https://www.planalto.gov.br/ccivil_03/leis/2003/lcp10833.htm
+- **Decreto nº 7.212/2010 (RIPI, art. 190, § 1º)** — o valor da operação compreende o preço do produto acrescido do frete, do IPI e das demais despesas acessórias cobradas ou debitadas ao comprador: https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/decreto/d7212.htm
+- **Ajuste SINIEF nº 07/2005 (CONFAZ)** — institui a NF-e e vincula o leiaute e as regras de validação ao Manual de Orientação do Contribuinte (MOC) e às Notas Técnicas publicadas no Portal Nacional: https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/aj_007_05
+- **Lei Complementar nº 214/2025 (Planalto)** — institui o IBS, a CBS e o Imposto Seletivo (IS): https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm
+- **Decreto nº 12.955/2026 (alterado até o Decreto nº 13.194/2026)** e **Resolução CGIBS nº 6/2026 (alterada pela Resolução CGIBS nº 23/2026)** — regulamentam a CBS e o IBS, definindo a transição tributária e obrigações acessórias: https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d12955.htm
+- **Ato Conjunto RFB/CGIBS nº 1/2025 (DOU)** e **Ato Técnico Conjunto SUFIS/CGIBS nº 13/2026** — obrigações acessórias do IBS/CBS e vigência da **NT 2026.008 v1.02** (manutenção de IBS/CBS/IS fora de `vProd`, `vItem` e `vNF` em 2025–2026).
+
+### Fórmula Didática do `Valor da Nota Proporcional : NF Item (Todos) SOMA`
+
+- **CT-e / GTV-e / CT-e Simplificado / CT-e OS (Item único `1`)**: igual ao valor total da prestação (`<vPrest><vTPrest>`, `<total><vTPrest>` ou soma de `<detGTV><infEspecie><vEspecie>`).
+- **NF-e / NFC-e com 1 único item (`det.len() == 1`)**: igual ao valor total da nota (`<ICMSTot><vNF>` ou `<total><vNFTot>`).
+- **NF-e / NFC-e com múltiplos itens (`det.len() > 1`)**:
+  - **Linha sintética `Item 0` (totalizador)**: `Valor Total : NF (Todos) SOMA = vNF`, `Valor da Nota Proporcional : NF Item (Todos) SOMA = 0.00`, campos comuns idênticos preservados (ou `*DIVERSOS*` quando distintos entre itens) e valores monetários/tributários exclusivos de item mantidos ausentes (célula vazia).
+  - **Linhas dos itens `1..N`**: `Valor Total : NF (Todos) SOMA = 0.00` e `Valor da Nota Proporcional : NF Item (Todos) SOMA` pela prioridade **`det/vItem` -> fórmula `VB01-10`/`W16-10` -> rateio proporcional a `vNF`** (quando `|Soma(vItem) - vNF| > R$ 0,02`).
+
+---
+
+## Instalação
+
+Pré-requisito: Rust toolchain (`rust-version = "1.100"`, edição 2024).
+
+```bash
+git clone https://github.com/claudiofsr/read_xml.git
+cd read_xml
+cargo build --release
+cargo install --path=.
+```
+
+---
+
+## Uso e Subcomandos
+
+### 1. Extração e Exportação (`read-xml [OPTIONS]`)
+
+| Opção | Descrição |
+| :--- | :--- |
+| `--amostragem <N>` | Retém no máximo N documentos fiscais por tipo durante a extração XML (streaming) |
+| `--maiores <X>` | Com `--amostragem`: retém X documentos com os maiores valores |
+| `--random <Y>` | Com `--amostragem`: retém Y documentos aleatórios uniformemente |
+| `--seed <SEED>` | Com `--amostragem`: semente determinística para reprodutibilidade |
+| `-p, --path <PATH>` | Arquivo `.zip`/`.xml` ou diretório (padrão: busca recursiva em `.`) |
+| `-m, --max_depth <N>` | Profundidade máxima na busca recursiva |
+| `-c, --csv` | Gera arquivos CSV (`;` por padrão) |
+| `-d, --delimiter <DELIM>` | Delimitador CSV (ou `DELIMITER_CSV`; padrão: `;`) |
+| `-a, --avoid` | Evita gerar planilhas `.xlsx` |
+| `--memory-mode <MODE>` | Modo de memória do Excel: `constant`, `low` (padrão) ou `memory` |
+| `-b, --buffer` | Execução *out-of-core* em disco (limita pico de RAM e força Excel `constant`) |
+| `-r, --receita` | Converte saída de CT-e e NF-e para o layout de 56 colunas |
+| `-f, --filtro <ARQUIVO>` | Filtra documentos pelas chaves de 44 caracteres listadas em arquivo texto |
+| `--diversos` | Com `-r`: usa `*DIVERSOS*` em CT-es com 2+ NF-es vinculadas |
+| `--collapse-spaces` | Colapsa dois ou mais espaços consecutivos em um único espaço |
+| `-k, --keep-escapes` | Mantém sequências literais (`\n`, `\r`, `\t`) intactas |
+| `-i, --itens <ITENS>` | Quantidade máxima de itens NCM/Tomador consolidados (padrão: `100`) |
+| `-l, --linhas <LINHAS>` | Gera `.txt` particionados (`nfes-00001.txt`, `ctes-00001.txt`) com até N chaves (`>= 900`) |
+| `-e, --exibir-chaves-nao-encontradas` | Exibe chaves referenciadas ausentes; com `--filtro`, lista ausentes em `stdout` |
+| `--exibir-correlacoes` | Exibe o mapa detalhado de correlações CT-e ↔ NF-e |
+| `-C, --check` | Verifica tags XML não mapeadas diretamente nos `.zip`s e `.xml`s soltos |
+| `-s, --structure <XML>` | Infere e imprime struct Rust compatível com `serde` |
+| `-n, --nodes <XML>` | Lista todos os caminhos e nós de um arquivo XML |
+| `-t, --time` | Exibe o tempo total de execução no `stderr` |
+
+### 2. Auditoria Nativa (`read-xml audit`)
+
+Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou soltos), validando todos os campos fiscais, cálculo `VB01-10`, CSTs RFB, os 3 estados do Mandamento 02 (`∅`, `∅ (tag vazia)`, `0.00`) e o grafo DSU de correlações transitivas de CT-e (compatível tanto com CSVs do `read-xml` quanto com CSVs legados que contenham `<N/D>`).
+
+| Opção / Subcomando | Descrição |
+| :--- | :--- |
+| `chave`, `amostra`, `grafo` | Subcomandos explícitos (ou use diretamente `read-xml audit [OPÇÕES]`) |
+| `-k, --key <CHAVE>` | Chave fiscal de 44 dígitos ou alfanuméricos (repetível) |
+| `-c, --csv <CAMINHO>` | Arquivo `.csv` ou diretório com `documentos_fiscais-nfes.csv` / `-ctes.csv` (padrão: `.`) |
+| `-x, --xml <CAMINHO>` | Arquivo `.zip`/`.xml` ou diretório recursivo de XMLs (aliases: `-d`, `--dir`; repetível) |
+| `-a, --amostra <N>` | Quantidade de documentos aleatórios ou estratificados a auditar (alias: `-n`) |
+| `-g, --grafo` / `--sem-grafo` | Força auditoria do grafo DSU de CT-es / desativa construção do grafo |
+| `-s, --seed <SEED>` | Semente determinística para a amostragem (padrão: `0`) |
+| `-z, --min-itens <Z>` | NF-e: sorteia apenas notas com ao menos `Z` itens |
+| `-p, --porcentagem <PCT>` | Reserva `%` das vagas da amostra às NF-es com mais itens |
+| `-t, --tipo <nfe|cte>` | Filtra o tipo documental e orienta a detecção automática de CSV |
+| `--mostrar-xml` | Exibe blocos XML originais relevantes (`<det>`, `<total>`, `<ide>`, `<imp>`, etc.) |
+| `--mostrar-xml-completo` | Exibe o documento XML original completo decodificado (alias: `--xml-completo`) |
+| `--inspecionar-xml` | Localiza e exibe o XML original da(s) chave(s) sem exigir arquivo CSV |
+| `--so-divergentes` | Exibe apenas documentos/itens divergentes com suas tags XML (alias: `--conflitantes`) |
+| `--primeiro-divergente` | Exibe apenas o primeiro documento XML divergente encontrado e interrompe |
+| `--salvar-divergencias <ARQ>` | Grava as chaves divergentes em arquivo texto (uma por linha, sem aspas) |
+| `--resumo-colunas` | Exibe ranking das colunas com maior número de divergências |
+| `--aceitar-zero-ausente` | Aceita `0.0` no CSV para campos ausentes no XML (compatibilidade ContÁgil legado) |
+| `--collapse-spaces` / `--strict-spaces` | Controla tolerância a múltiplos espaços consecutivos |
+| `-q, --quiet` / `--fail-fast` | Saída compacta / interrompe na primeira divergência |
+
+### Exemplos Práticos (com chaves fictícias)
+
+```bash
+# Extrair XMLs em modo out-of-core no layout de 56 colunas
+read-xml -catrb --collapse-spaces
+
+# Auditar uma chave específica informando diretórios de CSV e XML (ou sintaxe `csv ... xml ...`)
+read-xml -t audit -k 35260111111111000191550010000001231000000123 -c pasta_csv/ -x pasta_xml/
+read-xml audit chave 35260111111111000191550010000001231000000123 csv pasta_csv/ xml pasta_xml/
+
+# Exibir o XML original completo de uma chave sem precisar de CSV
+read-xml audit -k 35260111111111000191550010000001231000000123 -x pasta_xml/ --inspecionar-xml
+
+# Auditar amostra de 200 NF-es (>= 20 itens), parando no 1º divergente e exibindo seu XML
+read-xml audit -a 200 -s 12345 -z 20 -t nfe -c pasta_csv/ -x pasta_xml/ --primeiro-divergente
+
+# Auditar grafo DSU de CT-es e salvar eventuais chaves divergentes + ranking de colunas
+read-xml audit -g -a 50 -s 1973 -c pasta_csv/ -x pasta_xml/ --so-divergentes --resumo-colunas --salvar-divergencias divergentes.txt
+```
+
+---
+
+## Arquitetura do Projeto
+
+```text
+read_xml/
+├── scripts/                          # Scripts auxiliares de auditoria e tabelas oficiais
+├── tests/                            # Testes de integração e regressão (dados fictícios)
+└── src/
+    ├── main.rs                       # Ponto de entrada e despacho CLI
+    ├── lib.rs                        # Fachada pública da biblioteca
+    ├── error.rs                      # Definição tipada de erros (XmlParserError)
+    ├── xml_validation.rs             # Varredura SAX para auditoria de tags (-C)
+    ├── audit/                        # Motor nativo de auditoria XML x CSV (`read-xml audit`)
+    │   ├── mod.rs                    # Subcomandos, amostragem estratificada e execução Rayon
+    │   ├── index.rs                  # Indexação pelo Central Directory dos .zip e .xml soltos
+    │   ├── dsu.rs                    # Grafo DSU independente (reutiliza CteComponents e for_each_xml)
+    │   └── compare.rs                # Comparação estrita (Mandamento 02), CSTs e dump XML
+    ├── cli/                          # Argumentos (clap), barras de progresso e nós
+    ├── core/                         # Domínio fiscal, agregações, eventos, grafo DSU e amostragem
+    ├── pipeline/                     # Motores in-memory e out-of-core (zstd + postcard + k-way merge)
+    ├── export/                       # Exportadores CSV/XLSX, layout 56 colunas e tabelas oficiais
+    ├── utils/                        # Encodings, sanitização de texto, normalização e regex
+    └── xml_structs/                  # Schemas Serde (NF-e, CT-e, GTV-e, CTeSimp, CTeOS, Eventos, e-Financeira)
+```
+
+---
+
+## Auditoria, Tabelas Oficiais e Testes
+
+```bash
+# Verificar sincronismo entre structs XML e validador (-C)
+./scripts/gerar_validacao.py --check
+
+# Formatação, lint estrito e suíte completa de testes
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+---
+
+## Licença
+
+Distribuído sob a licença **BSD-3-Clause**. Consulte os arquivos de licença no repositório para mais detalhes.
