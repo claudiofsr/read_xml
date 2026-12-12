@@ -23,8 +23,7 @@ use crate::{
     xml_structs::{cte::InfoCte, nfe::InfoNfe, tomador::CodigoTomador},
 };
 
-pub const RECEITA_ND: &str = "";
-const ND: &str = RECEITA_ND;
+pub const INDEFINIDO: &str = ""; // <N/D>
 const DIVERSOS: &str = "*DIVERSOS*";
 
 /// Opções de geração do layout padrão da Receita Federal.
@@ -83,13 +82,13 @@ macro_rules! impl_receita_common {
     ($ty:ident) => {
         impl Default for $ty {
             fn default() -> Self {
-                Self::Text(ND.to_string())
+                Self::Text(INDEFINIDO.to_string())
             }
         }
         impl $ty {
             /// Valor ausente (`<N/D>`).
             pub fn nd() -> Self {
-                Self::Text(ND.to_string())
+                Self::Text(INDEFINIDO.to_string())
             }
             /// Referência textual (vazia quando o valor é nativo).
             pub fn text(&self) -> &str {
@@ -245,7 +244,7 @@ impl ReceitaInt {
     /// Ordenacao: `<N/D>` primeiro, depois numericos, depois textos.
     pub fn cmp_key(&self) -> (u8, u64, &str) {
         match self {
-            Self::Text(t) if t == ND => (0, 0, ""),
+            Self::Text(t) if t == INDEFINIDO => (0, 0, ""),
             Self::Num(v) => (1, *v, ""),
             Self::Text(t) => (2, 0, t.as_str()),
         }
@@ -292,7 +291,7 @@ impl ReceitaFloat {
     }
     pub fn cmp_key(&self) -> (u8, u64, &str) {
         match self {
-            Self::Text(t) if t == ND => (0, 0, ""),
+            Self::Text(t) if t == INDEFINIDO => (0, 0, ""),
             Self::Num(v) => (1, v.to_bits(), ""),
             Self::Text(t) => (2, 0, t.as_str()),
         }
@@ -319,7 +318,7 @@ impl ReceitaDate {
     pub fn cmp_key(&self) -> (u8, u64, &str) {
         use chrono::Datelike;
         match self {
-            Self::Text(t) if t == ND => (0, 0, ""),
+            Self::Text(t) if t == INDEFINIDO => (0, 0, ""),
             Self::Date(d) => (1, d.num_days_from_ce() as u64, ""),
             Self::Text(t) => (2, 0, t.as_str()),
         }
@@ -565,14 +564,14 @@ pub fn vote_cte_names(
     let (contrib_doc, mut contrib_name, part_doc, mut part_name) = cte_contrib_and_part(cte);
     contrib_name.sanitize(collapse_spaces, clean_escapes);
     part_name.sanitize(collapse_spaces, clean_escapes);
-    if contrib_doc != ND && contrib_name != ND {
+    if contrib_doc != INDEFINIDO && contrib_name != INDEFINIDO {
         *contrib_votes
             .entry(contrib_doc)
             .or_default()
             .entry(contrib_name)
             .or_insert(0) += 1;
     }
-    if part_doc != ND && part_name != ND {
+    if part_doc != INDEFINIDO && part_name != INDEFINIDO {
         *part_votes
             .entry(part_doc)
             .or_default()
@@ -589,7 +588,7 @@ fn record_name_vote<'a>(
     doc: &'a str,
     name: &'a str,
 ) {
-    if doc != ND && name != ND && seen.insert((chave, doc)) {
+    if doc != INDEFINIDO && name != INDEFINIDO && seen.insert((chave, doc)) {
         *counts.entry(doc).or_default().entry(name).or_insert(0) += 1;
     }
 }
@@ -645,12 +644,12 @@ fn canonicalize_cte_names(rows: &mut [InfoReceita]) {
     let part_map = resolve_canonical_map(part_counts);
 
     for r in rows.iter_mut() {
-        if r.nome_contribuinte == ND
+        if r.nome_contribuinte == INDEFINIDO
             && let Some(canonical) = contrib_map.get(&r.cnpj_contribuinte)
         {
             r.nome_contribuinte = canonical.clone();
         }
-        if r.nome_participante == ND
+        if r.nome_participante == INDEFINIDO
             && let Some(canonical) = part_map.get(&r.cpf_cnpj_participante)
         {
             r.nome_participante = canonical.clone();
@@ -700,7 +699,7 @@ pub fn compare_receita_rows(a: &InfoReceita, b: &InfoReceita) -> std::cmp::Order
     use std::cmp::Ordering;
     #[inline]
     fn norm(s: &str) -> &str {
-        if s == ND { "" } else { s }
+        if s == INDEFINIDO { "" } else { s }
     }
     macro_rules! txt {
         ($f:ident) => {{
@@ -742,7 +741,7 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
         Some(CodigoTomador::Recebedor) => "Recebedor",
         Some(CodigoTomador::Destinatario) => "Destinatário",
         Some(CodigoTomador::Outros) => "Outros",
-        None => ND,
+        None => INDEFINIDO,
     }
     .to_string();
 
@@ -751,7 +750,7 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
     let outro_tomador = if cte.tomador_codigo == Some(CodigoTomador::Outros) {
         first_non_empty_opt(&[cte.tomador_cnpj.as_deref(), cte.tomador_cpf.as_deref()])
     } else {
-        ND.to_string()
+        INDEFINIDO.to_string()
     };
 
     let (rem_doc, rem_nome) =
@@ -786,7 +785,7 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
         cpf_cnpj_participante: part_doc,
         nome_participante: part_nome,
         crt: ReceitaInt::from_opt(cte.emitente_crt),
-        observacoes: ND.to_string(),
+        observacoes: INDEFINIDO.to_string(),
         cte_rem_cnpj_comp: rem_doc.clone(),
         cte_rem_cnpj_nfe: rem_doc,
         cte_rem_nome_nfe: rem_nome,
@@ -805,7 +804,7 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
         desc_natureza_operacao: opt_str_or_nd(cte.nat_operacao.as_deref()),
         cancelada: format_cancelada(cte.cancelado.as_deref()),
         registro_origem_item: cte.doc_tipo.clone(),
-        nat_bc_credito_desc: ND.to_string(),
+        nat_bc_credito_desc: INDEFINIDO.to_string(),
         modelo_descricao: match cte.doc_tipo.as_str() {
             "GTVe" => "Guia de Transporte de Valores Eletrônica GTV-e",
             "CTeSimp" => "Conhecimento de Transporte Eletrônico Simplificado CT-e",
@@ -822,13 +821,13 @@ fn convert_cte(cte: &InfoCte, options: ReceitaOptions) -> InfoReceita {
         numero_item: ReceitaInt::Num(1),
         codigo_cfop: ReceitaInt::parse(&cfop),
         descricao_cfop: desc_cfop,
-        descricao_mercadoria: ND.to_string(),
-        codigo_ncm: ND.to_string(),
-        descricao_ncm: ND.to_string(),
+        descricao_mercadoria: INDEFINIDO.to_string(),
+        codigo_ncm: INDEFINIDO.to_string(),
+        descricao_ncm: INDEFINIDO.to_string(),
         cofins_aliq: ReceitaFloat::rate(cte.aliq_cofins),
         pis_aliq: ReceitaFloat::rate(cte.aliq_pis),
-        cst_cofins_desc: ND.to_string(),
-        cst_pis_desc: ND.to_string(),
+        cst_cofins_desc: INDEFINIDO.to_string(),
+        cst_pis_desc: INDEFINIDO.to_string(),
         valor_total: valor_total_str.clone(),
         valor_nota_proporcional: valor_total_str,
         valor_descontos: ReceitaFloat::nd(),
@@ -856,11 +855,11 @@ fn format_cte_linked_keys(cte: &InfoCte, diversos: bool) -> String {
 
     if diversos {
         return match all_keys.len() {
-            0 => ND.to_string(),
+            0 => INDEFINIDO.to_string(),
             1 => all_keys
                 .into_iter()
                 .next()
-                .unwrap_or_else(|| ND.to_string()),
+                .unwrap_or_else(|| INDEFINIDO.to_string()),
             _ => DIVERSOS.to_string(),
         };
     }
@@ -876,7 +875,7 @@ fn format_cte_linked_keys(cte: &InfoCte, diversos: bool) -> String {
     }
 
     if all_keys.is_empty() {
-        ND.to_string()
+        INDEFINIDO.to_string()
     } else {
         all_keys.into_iter().collect::<Vec<_>>().join(", ")
     }
@@ -884,7 +883,7 @@ fn format_cte_linked_keys(cte: &InfoCte, diversos: bool) -> String {
 
 fn format_nfe_linked_keys(nfe: &InfoNfe, diversos: bool) -> String {
     if diversos {
-        return ND.to_string();
+        return INDEFINIDO.to_string();
     }
 
     let mut all_keys: BTreeSet<String> = nfe
@@ -900,7 +899,7 @@ fn format_nfe_linked_keys(nfe: &InfoNfe, diversos: bool) -> String {
     }
 
     if all_keys.is_empty() {
-        ND.to_string()
+        INDEFINIDO.to_string()
     } else {
         all_keys.into_iter().collect::<Vec<_>>().join(", ")
     }
@@ -1043,7 +1042,7 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
                 .map(|s| s.remove_non_digits())
                 .unwrap_or_default();
             let ncm = if ncm_digits.is_empty() {
-                ND.to_string()
+                INDEFINIDO.to_string()
             } else {
                 ncm_digits
             };
@@ -1052,7 +1051,7 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
             let cst_pis = opt_display_or_nd(item.cst_pis);
             let nat_bc_credito_desc = lookup_natureza_bc_desc(&cfop, &cst_pis)
                 .or_else(|| lookup_natureza_bc_desc(&cfop, &cst_cofins))
-                .unwrap_or(ND)
+                .unwrap_or(INDEFINIDO)
                 .to_string();
 
             let valor_total_nfe = item.valor_total_nfe;
@@ -1103,30 +1102,30 @@ fn convert_nfe_chunk(chunk: &[InfoNfe], options: ReceitaOptions) -> Vec<InfoRece
         nome_participante,
         crt,
         observacoes,
-        cte_rem_cnpj_comp: ND.to_string(),
-        cte_rem_cnpj_nfe: ND.to_string(),
-        cte_rem_nome_nfe: ND.to_string(),
-        cte_rem_mun_nfe: ND.to_string(),
-        cte_papel_tomador_comp: ND.to_string(),
-        cte_papel_tomador_nfe: ND.to_string(),
-        cte_outro_tomador_comp: ND.to_string(),
-        cte_outro_tomador_nfe: ND.to_string(),
-        cte_uf_inicio: ND.to_string(),
-        cte_mun_inicio: ND.to_string(),
-        cte_uf_termino: ND.to_string(),
-        cte_mun_termino: ND.to_string(),
-        cte_dest_cnpj: ND.to_string(),
-        cte_dest_nome: ND.to_string(),
-        cte_local_entrega_nome: ND.to_string(),
+        cte_rem_cnpj_comp: INDEFINIDO.to_string(),
+        cte_rem_cnpj_nfe: INDEFINIDO.to_string(),
+        cte_rem_nome_nfe: INDEFINIDO.to_string(),
+        cte_rem_mun_nfe: INDEFINIDO.to_string(),
+        cte_papel_tomador_comp: INDEFINIDO.to_string(),
+        cte_papel_tomador_nfe: INDEFINIDO.to_string(),
+        cte_outro_tomador_comp: INDEFINIDO.to_string(),
+        cte_outro_tomador_nfe: INDEFINIDO.to_string(),
+        cte_uf_inicio: INDEFINIDO.to_string(),
+        cte_mun_inicio: INDEFINIDO.to_string(),
+        cte_uf_termino: INDEFINIDO.to_string(),
+        cte_mun_termino: INDEFINIDO.to_string(),
+        cte_dest_cnpj: INDEFINIDO.to_string(),
+        cte_dest_nome: INDEFINIDO.to_string(),
+        cte_local_entrega_nome: INDEFINIDO.to_string(),
         desc_natureza_operacao,
         cancelada,
         registro_origem_item: "NFe".to_string(),
-        nat_bc_credito_desc: ND.to_string(),
+        nat_bc_credito_desc: INDEFINIDO.to_string(),
         modelo_descricao,
         numero_nota,
         chave_nfe,
         inf_nfe_chave: format_nfe_linked_keys(first_nfe, options.diversos),
-        cte_obs_gerais: ND.to_string(),
+        cte_obs_gerais: INDEFINIDO.to_string(),
         dia_emissao,
         numero_di: ReceitaInt::nd(),
         ..Default::default()
@@ -1244,7 +1243,7 @@ fn build_nfe_observacoes(fisco: Option<&str>, contrib: Option<&str>) -> String {
         (Some(f), Some(c)) => format!("Informações do fisco: {f} Informações do contribuinte: {c}"),
         (Some(f), None) => format!("Informações do fisco: {f}"),
         (None, Some(c)) => format!("Informações do contribuinte: {c}"),
-        (None, None) => ND.to_string(),
+        (None, None) => INDEFINIDO.to_string(),
     }
 }
 
@@ -1256,7 +1255,7 @@ fn build_nfe_observacoes(fisco: Option<&str>, contrib: Option<&str>) -> String {
 fn opt_str_or_nd(opt: Option<&str>) -> String {
     opt.map(crate::strip_line_breaks)
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| ND.to_string())
+        .unwrap_or_else(|| INDEFINIDO.to_string())
 }
 
 #[inline]
@@ -1265,12 +1264,12 @@ fn first_non_empty_opt(opts: &[Option<&str>]) -> String {
         .flatten()
         .map(|s| crate::strip_line_breaks(s))
         .find(|s| !s.is_empty())
-        .unwrap_or_else(|| ND.to_string())
+        .unwrap_or_else(|| INDEFINIDO.to_string())
 }
 
 #[inline]
 fn opt_display_or_nd<T: fmt::Display>(opt: Option<T>) -> String {
-    opt.map_or_else(|| ND.to_string(), |v| v.to_string())
+    opt.map_or_else(|| INDEFINIDO.to_string(), |v| v.to_string())
 }
 
 #[inline]
@@ -1292,7 +1291,7 @@ where
     I: Iterator<Item = &'a str>,
 {
     let Some(first) = iter.next() else {
-        return ND.to_string();
+        return INDEFINIDO.to_string();
     };
     if iter.all(|item| item == first) {
         first.to_string()

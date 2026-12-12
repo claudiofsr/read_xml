@@ -4,19 +4,17 @@
 //! - Portal SPED / Receita Federal: Tabela 4.3.3 (CST-PIS) e Tabela 4.3.4 (CST-COFINS) v1.0.0.
 //! - Mapeamento sintético utilizado nos extratos da Receita Federal (`2026-*-*.csv`).
 
-use crate::RECEITA_ND;
-
-const ND: &str = RECEITA_ND;
+use crate::INDEFINIDO;
 
 /// Retorna a descrição padrão do extrato da Receita Federal para o CST de PIS/COFINS.
 pub fn lookup_cst_pis_cofins_desc(cst: &str, is_entrada: bool) -> &'static str {
     let trimmed = cst.trim();
     if trimmed.is_empty() {
-        return ND;
+        return INDEFINIDO;
     }
 
     let Ok(code) = trimmed.parse::<u8>() else {
-        return ND;
+        return INDEFINIDO;
     };
 
     if is_entrada {
@@ -34,7 +32,7 @@ pub fn lookup_cst_pis_cofins_desc(cst: &str, is_entrada: bool) -> &'static str {
             70 => "AQUISIÇÃO SEM DIREITO A CRÉDITO",
             75 => "AQUISIÇÃO POR SUBST. TRIB.",
             49 | 98 | 99 => "OUTRAS OPERAÇÕES",
-            _ => ND,
+            _ => INDEFINIDO,
         }
     } else {
         match code {
@@ -49,7 +47,7 @@ pub fn lookup_cst_pis_cofins_desc(cst: &str, is_entrada: bool) -> &'static str {
             9 => "COM SUSPENSAO",
             49 => "OUTRAS SAIDAS",
             98 | 99 => "OUTRAS OPERAÇÕES",
-            _ => ND,
+            _ => INDEFINIDO,
         }
     }
 }
@@ -57,12 +55,12 @@ pub fn lookup_cst_pis_cofins_desc(cst: &str, is_entrada: bool) -> &'static str {
 /// Busca binária O(log N) pela descrição oficial completa da Tabela 4.3.3 / 4.3.4 da RFB.
 pub fn lookup_cst_oficial_desc(cst: &str) -> &'static str {
     let Ok(code) = cst.trim().parse::<u8>() else {
-        return ND;
+        return INDEFINIDO;
     };
 
     match CST_OFICIAL_TABLE.binary_search_by_key(&code, |&(k, _)| k) {
         Ok(idx) => CST_OFICIAL_TABLE[idx].1,
-        Err(_) => ND,
+        Err(_) => INDEFINIDO,
     }
 }
 

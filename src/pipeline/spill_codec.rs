@@ -16,7 +16,7 @@ use std::{
 };
 
 use crate::{
-    RECEITA_ND, SpillReceita, XmlParserError, XmlParserResult, cmp_info_cte, cmp_info_efin,
+    INDEFINIDO, SpillReceita, XmlParserError, XmlParserResult, cmp_info_cte, cmp_info_efin,
     cmp_info_nfe, cte::InfoCte, efinanceira::InfoEFinanceira, nfe::InfoNfe,
     xml_structs::tomador::CodigoTomador,
 };
@@ -201,12 +201,12 @@ impl MergeOrder for SpillReceita {
         // Idêntico a `compare_receita_rows` (<N/D> primeiro) e zero-allocation.
         #[inline]
         fn norm(s: &str) -> &str {
-            if s == RECEITA_ND { "" } else { s }
+            if s == INDEFINIDO { "" } else { s }
         }
         #[inline]
         fn scl_key(v: &Result<u64, String>) -> (u8, u64, &str) {
             match v {
-                Err(t) if t == RECEITA_ND => (0, 0, ""),
+                Err(t) if t == INDEFINIDO => (0, 0, ""),
                 Ok(n) => (1, *n, ""),
                 Err(t) => (2, 0, t.as_str()),
             }

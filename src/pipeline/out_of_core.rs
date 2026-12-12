@@ -25,7 +25,7 @@ use std::{
 
 use crate::{
     Arguments, CachedCompNfeSummary, CsvWriter, CteComponents, ExcelMemoryMode, FiscalSampler,
-    InfoExtension, InfoReceita, Information, MultiProgressBar, OutputFilename, RECEITA_ND,
+    INDEFINIDO, InfoExtension, InfoReceita, Information, MultiProgressBar, OutputFilename,
     ReceitaOptions, ReceitaXlsx, SampleConfig, SanitizeSliceExt, SanitizeText, SpillReceita,
     UniqueIdentification, XmlParserResult, adicionar_eventos_cte, adicionar_eventos_nfe,
     cmp_info_cte, cmp_info_efin, cmp_info_nfe, consolidate_ncm_items, consolidate_payer_items,
@@ -1269,12 +1269,12 @@ fn export_ctes_ooc(
                 .par_iter()
                 .map(|c| {
                     let mut r = convert_cte_to_receita(c, cte_options);
-                    if r.nome_contribuinte == RECEITA_ND
+                    if r.nome_contribuinte == INDEFINIDO
                         && let Some(cn) = contrib_canon.get(&r.cnpj_contribuinte)
                     {
                         r.nome_contribuinte = cn.clone();
                     }
-                    if r.nome_participante == RECEITA_ND
+                    if r.nome_participante == INDEFINIDO
                         && let Some(pn) = part_canon.get(&r.cpf_cnpj_participante)
                     {
                         r.nome_participante = pn.clone();
