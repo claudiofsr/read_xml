@@ -252,3 +252,103 @@ fn test_audit_cte_em_zip_grafo_e_amostra() {
         String::from_utf8_lossy(&audit_sample.stderr)
     );
 }
+
+#[test]
+fn test_paridade_memoria_vs_out_of_core_com_cte_cancelado_no_grafo() {
+    let dir_zip = tempfile::tempdir().unwrap();
+    let dir_mem = tempfile::tempdir().unwrap();
+    let dir_ooc = tempfile::tempdir().unwrap();
+
+    let k_nfe = "35260122222222000191550010000000101000000101";
+    let k_cte_1 = "35260111111111000191570010000000011000000011";
+    let k_cte_2 = "35260111111111000191570010000000021000000022";
+    let k_cte_canc = "35260111111111000191570010000000031000000033";
+
+    let zip_path = dir_zip.path().join("lote_cancelado.zip");
+    {
+        let file = File::create(&zip_path).unwrap();
+        let mut zw = zip::ZipWriter::new(file);
+        let opts = SimpleFileOptions::default();
+
+        zw.start_file(format!("NFE/{k_nfe}_NFe.xml"), opts).unwrap();
+        zw.write_all(nfe_multi_item_xml(k_nfe, "80.00", "20.00", "100.00").as_bytes())
+            .unwrap();
+
+        zw.start_file(format!("CTE/{k_cte_1}_CTe.xml"), opts)
+            .unwrap();
+        zw.write_all(cte_xml(k_cte_1, &[k_nfe], &[]).as_bytes())
+            .unwrap();
+
+        zw.start_file(format!("CTE/{k_cte_2}_CTe.xml"), opts)
+            .unwrap();
+        zw.write_all(cte_xml(k_cte_2, &[], &[k_cte_1]).as_bytes())
+            .unwrap();
+
+        // CT-e cancelado que referencia o mesmo k_cte_1 via docAnt:
+        // nao deve vazar para os CT-es validos nem para a NF-e.
+        let cte_canc_xml = cte_xml(k_cte_canc, &[], &[k_cte_1])
+            .replace("<cStat>100</cStat>", "<cStat>101</cStat>");
+        zw.start_file(format!("CTE/{k_cte_canc}_CTe.xml"), opts)
+            .unwrap();
+        zw.write_all(cte_canc_xml.as_bytes()).unwrap();
+        zw.finish().unwrap();
+    }
+
+    let bin = env!("CARGO_BIN_EXE_read-xml");
+    let out_mem = Command::new(bin)
+        .args(["-catr", "--collapse-spaces", "-p"])
+        .arg(&zip_path)
+        .current_dir(dir_mem.path())
+        .output()
+        .unwrap();
+    assert!(
+        out_mem.status.success(),
+        "catr falhou: {}",
+        String::from_utf8_lossy(&out_mem.stderr)
+    );
+
+    let out_ooc = Command::new(bin)
+        .args(["-catrb", "--collapse-spaces", "-p"])
+        .arg(&zip_path)
+        .current_dir(dir_ooc.path())
+        .output()
+        .unwrap();
+    assert!(
+        out_ooc.status.success(),
+        "catrb falhou: {}",
+        String::from_utf8_lossy(&out_ooc.stderr)
+    );
+
+    for csv_name in ["documentos_fiscais-ctes.csv", "documentos_fiscais-nfes.csv"] {
+        let mem_csv = fs::read_to_string(dir_mem.path().join(csv_name)).unwrap();
+        let ooc_csv = fs::read_to_string(dir_ooc.path().join(csv_name)).unwrap();
+        assert_eq!(
+            mem_csv, ooc_csv,
+            "Divergencia entre -catr e -catrb em {csv_name}"
+        );
+    }
+
+    let ctes_csv = fs::read_to_string(dir_mem.path().join("documentos_fiscais-ctes.csv")).unwrap();
+    let row_cte_2 = ctes_csv
+        .lines()
+        .find(|line| line.contains(&format!(";{k_cte_2};")))
+        .expect("linha do k_cte_2 no CSV");
+    assert!(
+        !row_cte_2.contains(k_cte_canc),
+        "CT-e cancelado vazou para o CT-e valido {k_cte_2}: {row_cte_2}"
+    );
+
+    let audit_out = Command::new(bin)
+        .args(["audit", "-g", "-k", k_cte_2, "-c"])
+        .arg(dir_mem.path())
+        .arg("-x")
+        .arg(&zip_path)
+        .output()
+        .unwrap();
+    assert!(
+        audit_out.status.success(),
+        "audit -g falhou:\n{}\n{}",
+        String::from_utf8_lossy(&audit_out.stdout),
+        String::from_utf8_lossy(&audit_out.stderr)
+    );
+}

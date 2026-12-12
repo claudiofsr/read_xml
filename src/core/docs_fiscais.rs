@@ -154,6 +154,7 @@ impl ColecaoFiscal {
     {
         self.ctes
             .par_iter()
+            .filter(|info| info.is_valid())
             .flat_map(|info| {
                 extractor(info)
                     .into_iter()
@@ -166,7 +167,7 @@ impl ColecaoFiscal {
             .collect()
     }
 
-    /// Mapeia cada CT-e para o conjunto de chaves correlacionadas válidas presentes em `docs_info`.
+    /// Mapeia cada CT-e válido para o conjunto de chaves correlacionadas válidas presentes em `docs_info`.
     fn groupby_cte_correlated_valid<V: Sync, I, F>(
         &self,
         docs_info: &BTreeMap<KeyDoc, V>,
@@ -178,13 +179,14 @@ impl ColecaoFiscal {
     {
         self.ctes
             .par_iter()
+            .filter(|info| info.is_valid())
             .filter_map(|info| {
                 let cte_key = info.cte.as_ref()?;
                 let validos: HashSet<String> = extractor(info)
                     .into_iter()
                     .filter(|doc| doc != cte_key && docs_info.contains_key(&KeyDoc::new(doc, true)))
                     .collect();
-                Some((cte_key.clone(), validos))
+                (!validos.is_empty()).then_some((cte_key.clone(), validos))
             })
             .collect()
     }
@@ -635,5 +637,90 @@ mod tests_docs_fiscais {
         assert_eq!(na.nfes_relacionadas, vec![k_nfe_b.clone()]);
         assert_eq!(na.valor_total_ctes, Some(200.0));
         assert_eq!(nb.nfes_relacionadas, vec![k_nfe_a]);
+    }
+
+    #[test]
+    fn test_correlacoes_ignoram_cte_cancelado_no_grafo() {
+        let k_cte_1 = "35260111111111000191570010000000011000000011".to_string();
+        let k_cte_2 = "35260111111111000191570010000000021000000022".to_string();
+        let k_cte_canc = "35260111111111000191570010000000031000000033".to_string();
+        let k_nfe_a = "35260122222222000191550010000000101000000101".to_string();
+        let k_nfe_extra = "35260122222222000191550010000000111000000112".to_string();
+
+        let cte1 = InfoCte {
+            cte: Some(k_cte_1.clone()),
+            nfes_vinculados: vec![k_nfe_a.clone()],
+            valor_total: Some(150.0),
+            ..Default::default()
+        };
+        let cte2 = InfoCte {
+            cte: Some(k_cte_2.clone()),
+            cte_anteriores: vec![k_cte_1.clone()],
+            valor_total: Some(50.0),
+            ..Default::default()
+        };
+        let cte_canc = InfoCte {
+            cte: Some(k_cte_canc.clone()),
+            cancelado: Some("Sim".to_string()),
+            cte_anteriores: vec![k_cte_1.clone()],
+            nfes_vinculados: vec![k_nfe_extra.clone()],
+            valor_total: Some(90.0),
+            ..Default::default()
+        };
+        let nfe_a = InfoNfe {
+            nfe: Some(k_nfe_a.clone()),
+            n_item: Some(1),
+            v_prod: Some(1000.0),
+            ..Default::default()
+        };
+        let nfe_extra = InfoNfe {
+            nfe: Some(k_nfe_extra.clone()),
+            n_item: Some(1),
+            v_prod: Some(500.0),
+            ..Default::default()
+        };
+
+        let mut docs = ColecaoFiscal {
+            ctes: vec![cte1, cte2, cte_canc],
+            nfes: vec![nfe_a, nfe_extra],
+            ..Default::default()
+        };
+        let args = Arguments::parse_from(["read-xml"]);
+        docs.get_correlations(&args);
+
+        let c1 = docs
+            .ctes
+            .iter()
+            .find(|c| c.cte.as_ref() == Some(&k_cte_1))
+            .unwrap();
+        let c2 = docs
+            .ctes
+            .iter()
+            .find(|c| c.cte.as_ref() == Some(&k_cte_2))
+            .unwrap();
+        let cc = docs
+            .ctes
+            .iter()
+            .find(|c| c.cte.as_ref() == Some(&k_cte_canc))
+            .unwrap();
+        let na = docs
+            .nfes
+            .iter()
+            .find(|n| n.nfe.as_ref() == Some(&k_nfe_a))
+            .unwrap();
+        let ne = docs
+            .nfes
+            .iter()
+            .find(|n| n.nfe.as_ref() == Some(&k_nfe_extra))
+            .unwrap();
+
+        assert_eq!(c1.cte_complementar, vec![k_cte_2.clone()]);
+        assert_eq!(c1.nfes, vec![k_nfe_a.clone()]);
+        assert!(c2.cte_complementar.is_empty());
+        assert_eq!(c2.nfes, vec![k_nfe_a]);
+        assert!(cc.cte_complementar.is_empty());
+        assert!(cc.nfes.is_empty());
+        assert_eq!(na.ctes, vec![k_cte_1, k_cte_2]);
+        assert!(ne.ctes.is_empty());
     }
 }

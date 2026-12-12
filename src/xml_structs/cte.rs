@@ -32,7 +32,7 @@
 //! Make PDF files from XSD.
 
 use chrono::NaiveDate;
-use claudiofsr_lib::{BTreeSetExtension, UniqueElements as _};
+use claudiofsr_lib::UniqueElements;
 use rust_xlsxwriter::serialize_option_datetime_to_excel;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeSet;
@@ -700,7 +700,8 @@ impl InfoCte {
             .filter(|chave| chave.get(20..22) == Some("57"))
             .cloned()
             .collect::<BTreeSet<_>>()
-            .to_vec()
+            .into_iter()
+            .collect()
     }
 
     /// Consolida as chaves de todas as NF-es correlacionadas declaradas.
