@@ -195,10 +195,18 @@ impl CteComponents {
         let mut id_to_key: Vec<&'a str> = Vec::new();
         let mut dsu = DisjointSet::default();
 
-        // União durante a leitura: union(u, u) é no-op, dispensando o teste u != v.
+        // União durante a leitura com barreira estrutural de modelo:
+        // chaves de 44 caracteres de modelos distintos nunca são fundidas na mesma componente.
         for (u_str, neighbors) in adj {
+            let u_mod = crate::Chave::from_raw(u_str.as_str()).map(|c| c.modelo());
             let u = intern(u_str.as_str(), &mut key_to_id, &mut id_to_key, &mut dsu);
             for v_str in neighbors {
+                if let Some(ref um) = u_mod
+                    && let Some(vc) = crate::Chave::from_raw(v_str.as_str())
+                    && &vc.modelo() != um
+                {
+                    continue;
+                }
                 let v = intern(v_str.as_str(), &mut key_to_id, &mut id_to_key, &mut dsu);
                 dsu.union(u, v);
             }

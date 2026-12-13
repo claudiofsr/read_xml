@@ -1,51 +1,33 @@
 use execution_time::ExecutionTime;
-use std::process;
+use std::process::ExitCode;
 
 use read_xml::*;
-
-/*
-    clear && cargo run -- -tcvm 1 > /tmp/xml
-    cargo b -r && cargo install --path=.
-    cargo run -- -h
-    cargo test -- --show-output
-
-    cargo fmt && cargo clippy --all-targets && cargo test && cargo install --path=.
-
-    # Ler .zip e .xml soltos do diretório atual (em RAM, máxima velocidade):
-    read-xml -catr
-
-    # Filtrar documentos pelas chaves de 44 caracteres de um arquivo texto:
-    read-xml -catr -f chaves_extraidas.txt
-
-    # Ler arquivos .zip em modo out-of-core (-b / --buffer) para milhões/bilhões de XMLs:
-    read-xml -catrb
-
-    # Validar tags não mapeadas diretamente dentro dos .zip:
-    read-xml -C
-*/
 
 fn run_audit(args: &AuditArgs) -> XmlParserResult<()> {
     audit::run(args)
 }
 
-fn main() {
+fn main() -> ExitCode {
     // 8 MiB por thread worker do Rayon para suportar XMLs profundamente aninhados.
     let _ = rayon::ThreadPoolBuilder::new()
         .stack_size(8 * 1024 * 1024)
         .build_global();
 
     let arguments = match Arguments::build() {
-        Ok(args) => args,
+        Ok(Some(args)) => args,
+        Ok(None) => return ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("\nErro ao processar argumentos da linha de comando:\n  {err}\n");
-            process::exit(1);
+            eprintln!("\n[ERRO CRÍTICO ao processar argumentos]: {err}\n");
+            return ExitCode::FAILURE;
         }
     };
 
-    if let Err(error) = run(&arguments) {
-        eprintln!("\nFalha durante a execução do programa:\n  {error}\n");
-        process::exit(1);
+    if let Err(err) = run(&arguments) {
+        eprintln!("\n[ERRO CRÍTICO]: {err}\n");
+        return ExitCode::FAILURE;
     }
+
+    ExitCode::SUCCESS
 }
 
 fn run(arguments: &Arguments) -> XmlParserResult<()> {

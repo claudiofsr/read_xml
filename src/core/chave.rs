@@ -126,6 +126,12 @@ impl Chave {
         &self.as_str()[6..20]
     }
 
+    /// Extrai o CNPJ tipado do emitente quando estruturalmente compatível.
+    #[inline]
+    pub fn emitente_cnpj(&self) -> Option<crate::Cnpj> {
+        crate::Cnpj::new(self.emitente_doc())
+    }
+
     /// Código textual de 2 dígitos do modelo (posições 20..22).
     #[inline]
     pub fn modelo_str(&self) -> &str {

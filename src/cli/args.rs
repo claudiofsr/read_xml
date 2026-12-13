@@ -7,7 +7,7 @@ use clap::{
 };
 use clap_complete::{Generator, Shell, generate};
 use claudiofsr_lib::clear_terminal_screen;
-use std::{io, path::PathBuf, process};
+use std::{io, path::PathBuf};
 
 use crate::{ExcelMemoryMode, XmlParserResult, parse_xml_and_print_struct, print_nodes};
 
@@ -272,12 +272,14 @@ pub struct Arguments {
 }
 
 impl Arguments {
-    /// Build Arguments struct
-    pub fn build() -> XmlParserResult<Arguments> {
+    /// Constrói `Arguments`; retorna `Ok(None)` quando uma ação de consulta rápida
+    /// (`--generate`, `--structure`, `--nodes`) já foi executada com sucesso.
+    pub fn build() -> XmlParserResult<Option<Arguments>> {
         let args: Arguments = Arguments::parse();
 
         if let Some(generator) = args.generator {
             args.print_completions(generator);
+            return Ok(None);
         }
 
         if args.wipe_terminal {
@@ -286,15 +288,15 @@ impl Arguments {
 
         if let Some(xml_path) = &args.structure {
             parse_xml_and_print_struct(xml_path)?;
-            process::exit(0); // success
+            return Ok(None);
         }
 
         if let Some(xml_path) = &args.nodes {
             print_nodes(xml_path)?;
-            process::exit(0); // success
+            return Ok(None);
         }
 
-        Ok(args)
+        Ok(Some(args))
     }
 
     /// Print shell completions to standard output
@@ -308,7 +310,6 @@ impl Arguments {
 
         eprintln!("Generating completion file for {gnt:?}...");
         generate(gnt, &mut cmd, cmd_name, &mut stdout);
-        process::exit(0);
     }
 }
 

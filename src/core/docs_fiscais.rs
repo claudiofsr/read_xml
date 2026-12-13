@@ -521,17 +521,20 @@ impl ColecaoFiscal {
         nfe_info: &BTreeMap<KeyDoc, Vec<T>>,
         arguments: &Arguments,
     ) {
+        let need_item_aggregations = !arguments.receita || arguments.exibir_correlacoes;
         let comp_cached: Vec<CachedCompNfeSummary> = comp_nfes
             .par_iter()
             .map(|nfes| {
                 if nfes.is_empty() {
                     None
-                } else {
+                } else if need_item_aggregations {
                     Some((
                         nfes.to_vec_sorted(),
                         get_nfes_grouped_by_ncm_description(nfes, nfe_info, arguments),
                         get_total_value_nfes(nfes, nfe_info),
                     ))
+                } else {
+                    Some((nfes.to_vec_sorted(), Vec::new(), None))
                 }
             })
             .collect();
@@ -554,9 +557,11 @@ impl ColecaoFiscal {
                 } else {
                     if let Some(nfes) = info.cte.as_ref().and_then(|cte| solo_nfes.get(cte)) {
                         info.nfes = nfes.to_vec_sorted();
-                        info.ncm_descricao =
-                            get_nfes_grouped_by_ncm_description(nfes, nfe_info, arguments);
-                        info.valor_total_nfes = get_total_value_nfes(nfes, nfe_info);
+                        if need_item_aggregations {
+                            info.ncm_descricao =
+                                get_nfes_grouped_by_ncm_description(nfes, nfe_info, arguments);
+                            info.valor_total_nfes = get_total_value_nfes(nfes, nfe_info);
+                        }
                     }
                     if let Some(nfces) = info.cte.as_ref().and_then(|cte| solo_nfces.get(cte)) {
                         info.nfces_65 = nfces.to_vec_sorted();
@@ -575,13 +580,16 @@ impl ColecaoFiscal {
         cte_info: &BTreeMap<KeyDoc, Vec<T>>,
         arguments: &Arguments,
     ) {
+        let need_item_aggregations = !arguments.receita || arguments.exibir_correlacoes;
         nfes.par_iter_mut()
             .filter(|info| info.is_valid())
             .for_each(|info| {
                 if let Some(ctes) = info.nfe.as_ref().and_then(|nfe| nfe_ctes.get(nfe)) {
                     info.merge_ctes(ctes);
-                    info.tomadores = get_ctes_grouped_by_payer(ctes, cte_info, arguments);
-                    info.valor_total_ctes = get_total_value_ctes(ctes, cte_info);
+                    if need_item_aggregations {
+                        info.tomadores = get_ctes_grouped_by_payer(ctes, cte_info, arguments);
+                        info.valor_total_ctes = get_total_value_ctes(ctes, cte_info);
+                    }
                 }
                 if let Some(gtves) = info.nfe.as_ref().and_then(|nfe| nfe_gtves_64.get(nfe)) {
                     info.gtves_64 = gtves.to_vec_sorted();

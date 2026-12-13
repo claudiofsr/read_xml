@@ -58,6 +58,18 @@ fn from_adj_descarta_singletons_e_auto_lacos() {
 }
 
 #[test]
+fn from_adj_nao_mistura_modelos_distintos() {
+    let k_57 = "35260111111111000191570010000000011000000011".to_string();
+    let k_64 = "35260111111111000191640010000000021000000022".to_string();
+    let k_67 = "35260111111111000191670010000000031000000033".to_string();
+    let mut adj: HashMap<String, HashSet<String>> = HashMap::new();
+    adj.insert(k_57, HashSet::from([k_64.clone(), k_67]));
+    let comps = componentes(&adj);
+    assert!(comps.components.is_empty());
+    assert!(!comps.cte_to_comp.contains_key(&k_64));
+}
+
+#[test]
 fn from_adj_coincide_com_busca_ingenua() {
     let mut adj: HashMap<String, HashSet<String>> = HashMap::new();
     let mut ligar = |a: usize, b: usize| {

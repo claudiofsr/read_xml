@@ -4,7 +4,6 @@
 //! locais de entrega física de mercadorias (`Entrega`), bem como os perfis de
 //! agendamento temporal de frete (datas e horas programadas, intervalos e períodos).
 
-use claudiofsr_lib::StrExtension;
 use serde::{Deserialize, Serialize};
 
 /// Dados estruturados do endereço do local de entrega física da carga (`<entrega>`).
@@ -112,13 +111,13 @@ impl Entrega {
             .map(crate::format_cnpj_alnum)
     }
 
-    /// Retorna o CPF formatado caso esteja presente.
+    /// Retorna o CPF (numérico ou alfanumérico) formatado caso esteja presente.
     pub fn get_cpf(&self) -> Option<String> {
         self.cpf
             .as_deref()
             .map(str::trim)
             .filter(|c| !c.is_empty())
-            .map(|c| c.format_cpf())
+            .map(crate::format_cpf_alnum)
     }
 
     /// Retorna o nome do Município de entrega limpo e em caixa alta.

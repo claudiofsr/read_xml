@@ -378,24 +378,15 @@ pub fn normalize_key(raw: &str) -> Option<String> {
 }
 
 /// Formata CNPJ numérico ou alfanumérico (NT 2026.004) em caixa alta (`XX.XXX.XXX/XXXX-XX`).
+#[inline]
 pub fn format_cnpj_alnum(raw: &str) -> String {
-    let trimmed = raw.trim();
-    let clean: String = trimmed
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect();
-    if clean.len() == 14 && clean.bytes().any(|b| b.is_ascii_alphabetic()) {
-        let upper = clean.to_ascii_uppercase();
-        return format!(
-            "{}.{}.{}/{}-{}",
-            &upper[0..2],
-            &upper[2..5],
-            &upper[5..8],
-            &upper[8..12],
-            &upper[12..14]
-        );
-    }
-    trimmed.format_cnpj()
+    crate::formatar_cnpj(raw)
+}
+
+/// Formata CPF numérico ou alfanumérico (11 caracteres `[0-9A-Z]`) em caixa alta (`XXX.XXX.XXX-XX`).
+#[inline]
+pub fn format_cpf_alnum(raw: &str) -> String {
+    crate::formatar_cpf(raw)
 }
 
 /// Extrai a chave de acesso de 44 dígitos em caixa alta a partir do atributo `@Id`
@@ -734,6 +725,8 @@ mod tests_opt_ext {
         assert_eq!(opt_empty.get_key(), None);
         assert_eq!(opt_none.get_key(), None);
         assert_eq!(format_cnpj_alnum("12abc3450001de"), "12.ABC.345/0001-DE");
+        assert_eq!(format_cpf_alnum("12a34567b89"), "12A.345.67B-89");
+        assert_eq!(format_cpf_alnum("12345678900"), "123.456.789-00");
         assert_eq!(
             extract_chave_from_id(
                 Some("nfe35260112abc3450001de550010000001231000000123"),

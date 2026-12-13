@@ -87,7 +87,11 @@ fn documento_completo(p: DocsParticipante<'_>) -> Option<&str> {
         .find(|d| !d.is_empty())
 }
 
-pub fn resolver_tomador(papeis: &PapeisTomador, toma4_explicito: bool) -> ResultadoTomador {
+pub fn resolver_tomador(
+    papeis: &PapeisTomador,
+    toma4_explicito: bool,
+    is_multimodal: bool,
+) -> ResultadoTomador {
     let mut resultado = ResultadoTomador::default();
     let Some(doc_tomador) = documento_completo(papeis.tomador) else {
         return resultado;
@@ -110,7 +114,7 @@ pub fn resolver_tomador(papeis: &PapeisTomador, toma4_explicito: bool) -> Result
         resultado.tomador_codigo = Some(codigo);
         return resultado;
     }
-    if documento_completo(papeis.emitente) == Some(doc_tomador) {
+    if !is_multimodal && documento_completo(papeis.emitente) == Some(doc_tomador) {
         resultado.alerta = Some(AlertaAuditoriaTomador::TomadorIgualEmitenteInconsistente);
     }
     if toma4_explicito {
@@ -159,7 +163,7 @@ mod tests {
             Some(DEST),
             Some(TOM),
         );
-        let r = resolver_tomador(&p, true);
+        let r = resolver_tomador(&p, true, false);
         assert_eq!(r.tomador_codigo, Some(CodigoTomador::Remetente));
         assert!(r.alerta.is_none());
     }
@@ -174,7 +178,7 @@ mod tests {
             Some(DEST),
             Some(TOM),
         );
-        let r = resolver_tomador(&p, true);
+        let r = resolver_tomador(&p, true, false);
         assert_eq!(r.tomador_codigo, Some(CodigoTomador::Expedidor));
         assert!(r.alerta.is_none());
     }
@@ -189,7 +193,7 @@ mod tests {
             Some(DEST),
             Some(TOM),
         );
-        let r = resolver_tomador(&p, true);
+        let r = resolver_tomador(&p, true, false);
         assert_eq!(r.tomador_codigo, Some(CodigoTomador::Recebedor));
         assert!(r.alerta.is_none());
     }
@@ -204,7 +208,7 @@ mod tests {
             Some(TOM),
             Some(TOM),
         );
-        let r = resolver_tomador(&p, true);
+        let r = resolver_tomador(&p, true, false);
         assert_eq!(r.tomador_codigo, Some(CodigoTomador::Destinatario));
         assert!(r.alerta.is_none());
     }
@@ -219,7 +223,10 @@ mod tests {
             Some(DEST),
             Some(TOM),
         );
-        assert_eq!(resolver_tomador(&p, true), ResultadoTomador::default());
+        assert_eq!(
+            resolver_tomador(&p, true, false),
+            ResultadoTomador::default()
+        );
     }
 
     #[test]
@@ -232,7 +239,10 @@ mod tests {
             Some(DEST),
             Some(TOM),
         );
-        assert_eq!(resolver_tomador(&p, false), ResultadoTomador::default());
+        assert_eq!(
+            resolver_tomador(&p, false, false),
+            ResultadoTomador::default()
+        );
     }
 
     #[test]
@@ -245,7 +255,7 @@ mod tests {
             Some(DEST),
             Some(TOM),
         );
-        let r = resolver_tomador(&p, true);
+        let r = resolver_tomador(&p, true, false);
         assert_eq!(r.tomador_codigo, Some(CodigoTomador::Outros));
         assert!(r.alerta.is_none());
     }
@@ -260,7 +270,7 @@ mod tests {
             Some(DEST),
             Some(TOM),
         );
-        let r = resolver_tomador(&p, true);
+        let r = resolver_tomador(&p, true, false);
         assert_eq!(r.tomador_codigo, Some(CodigoTomador::Outros));
         assert_eq!(
             r.alerta,
@@ -278,7 +288,7 @@ mod tests {
             Some(DEST),
             Some(TOM),
         );
-        let r = resolver_tomador(&p, false);
+        let r = resolver_tomador(&p, false, false);
         assert_eq!(r.tomador_codigo, None);
         assert!(r.alerta.is_some());
     }
@@ -293,7 +303,10 @@ mod tests {
             Some(DEST),
             None,
         );
-        assert_eq!(resolver_tomador(&p, true), ResultadoTomador::default());
+        assert_eq!(
+            resolver_tomador(&p, true, false),
+            ResultadoTomador::default()
+        );
     }
 
     #[test]
@@ -310,9 +323,24 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            resolver_tomador(&p, true).tomador_codigo,
+            resolver_tomador(&p, true, false).tomador_codigo,
             Some(CodigoTomador::Destinatario)
         );
+    }
+
+    #[test]
+    fn multimodal_emitente_tomador_sem_alerta() {
+        let p = papeis(
+            Some(TOM),
+            Some(REM),
+            Some(EXP),
+            Some(REC),
+            Some(DEST),
+            Some(TOM),
+        );
+        let r = resolver_tomador(&p, true, true);
+        assert_eq!(r.tomador_codigo, Some(CodigoTomador::Outros));
+        assert!(r.alerta.is_none());
     }
 
     #[test]

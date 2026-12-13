@@ -549,9 +549,17 @@ impl InfoCte {
         self.cte.is_some() && self.cancelado.is_some()
     }
 
-    /// Recupera a identificação base de um participante (primeiros 10 chars do CNPJ ou 11 do CPF).
+    /// Recupera a identificação base de um participante (raiz `XX.XXX.XXX` do CNPJ ou CPF formatado).
     fn get_base_doc(cnpj: &Option<String>, cpf: &Option<String>) -> Option<String> {
-        cnpj.get_first(10)
+        cnpj.as_deref()
+            .and_then(crate::Cnpj::new)
+            .map(|c| c.raiz_formatada())
+            .or_else(|| cnpj.get_first(10))
+            .or_else(|| {
+                cpf.as_deref()
+                    .and_then(crate::Cpf::new)
+                    .map(|c| c.formatado())
+            })
             .or_else(|| cpf.get_first(11))
             .get_not_empty()
     }
@@ -574,10 +582,10 @@ impl InfoCte {
     }
 
     /// Resolve o papel do tomador quando o XML não o declara, preservando o código explícito, e marca a auditoria.
-    pub fn aplicar_tomador(&mut self) {
+    pub fn aplicar_tomador(&mut self, is_multimodal: bool) {
         let papeis = self.papeis_tomador();
         let toma4_explicito = self.tomador_cnpj.is_some() || self.tomador_cpf.is_some();
-        let resultado = resolver_tomador(&papeis, toma4_explicito);
+        let resultado = resolver_tomador(&papeis, toma4_explicito, is_multimodal);
         if self.tomador_codigo.is_none() {
             self.tomador_codigo = resultado.tomador_codigo;
         }
@@ -586,22 +594,22 @@ impl InfoCte {
 
     /// Retorna o CNPJ ou CPF base inferido correspondente ao tomador após correção de papéis.
     pub fn get_cnpj_cpf_base_do_tomador(&self) -> Option<String> {
+        let fallback_toma = || Self::get_base_doc(&self.tomador_cnpj, &self.tomador_cpf);
         match self.tomador_codigo {
             Some(CodigoTomador::Remetente) => {
-                Self::get_base_doc(&self.remetente_cnpj, &self.remetente_cpf)
+                Self::get_base_doc(&self.remetente_cnpj, &self.remetente_cpf).or_else(fallback_toma)
             }
             Some(CodigoTomador::Expedidor) => {
-                Self::get_base_doc(&self.expedidor_cnpj, &self.expedidor_cpf)
+                Self::get_base_doc(&self.expedidor_cnpj, &self.expedidor_cpf).or_else(fallback_toma)
             }
             Some(CodigoTomador::Recebedor) => {
-                Self::get_base_doc(&self.recebedor_cnpj, &self.recebedor_cpf)
+                Self::get_base_doc(&self.recebedor_cnpj, &self.recebedor_cpf).or_else(fallback_toma)
             }
             Some(CodigoTomador::Destinatario) => {
                 Self::get_base_doc(&self.destinatario_cnpj, &self.destinatario_cpf)
+                    .or_else(fallback_toma)
             }
-            Some(CodigoTomador::Outros) => {
-                Self::get_base_doc(&self.tomador_cnpj, &self.tomador_cpf)
-            }
+            Some(CodigoTomador::Outros) => fallback_toma(),
             None => None,
         }
     }
@@ -1133,7 +1141,11 @@ impl Cte {
             collect_cte_non_44_refs(inf, &mut info_cte.referencias_por_modelo);
         }
 
-        info_cte.aplicar_tomador();
+        let is_multimodal = inf_cte.is_some_and(|inf| {
+            inf.ide.tp_serv.as_deref().map(str::trim) == Some("4")
+                || inf.ide.modal.as_deref().map(str::trim) == Some("06")
+        });
+        info_cte.aplicar_tomador(is_multimodal);
         info_cte.get_unique_elements();
         info_cte.sync_model_collections();
         info_cte
@@ -1465,14 +1477,11 @@ impl Gtve {
 
         let mut info_cte = InfoCte {
             versao: inf.and_then(|i| i.versao.get_not_empty()),
-            tomador_codigo: inf.and_then(|i| {
-                match i.ide.get_cod_tomador() {
-                    Some(CodigoTomador::Expedidor) if i.ide.tomador.is_none() => {
-                        Some(CodigoTomador::Destinatario)
-                    }
-                    other => other,
+            tomador_codigo: inf.and_then(|i| match i.ide.get_cod_tomador() {
+                Some(CodigoTomador::Expedidor) if i.ide.tomador.is_none() => {
+                    Some(CodigoTomador::Destinatario)
                 }
-                .or_else(|| i.ide.tomador.as_ref().and(Some(CodigoTomador::Outros)))
+                other => other,
             }),
 
             cte: ch_cte,
@@ -1520,7 +1529,11 @@ impl Gtve {
             info_cte.fill_tomador(&i.ide, None);
         }
 
-        info_cte.aplicar_tomador();
+        let is_multimodal = inf.is_some_and(|i| {
+            i.ide.tp_serv.as_deref().map(str::trim) == Some("4")
+                || i.ide.modal.as_deref().map(str::trim) == Some("06")
+        });
+        info_cte.aplicar_tomador(is_multimodal);
         info_cte.get_unique_elements();
         info_cte.sync_model_collections();
         info_cte
@@ -1747,9 +1760,13 @@ impl CteSimp {
 
         let mut info_cte = InfoCte {
             versao: inf.and_then(|i| i.versao.get_not_empty()),
-            tomador_codigo: inf
-                .and_then(|i| i.ide.get_cod_tomador())
-                .or_else(|| inf.and_then(|i| i.toma.as_ref().and(Some(CodigoTomador::Outros)))),
+            tomador_codigo: inf.and_then(|i| {
+                i.ide.get_cod_tomador().or_else(|| {
+                    i.toma
+                        .get_ext_tomador()
+                        .and_then(|v| CodigoTomador::try_from(v).ok())
+                })
+            }),
 
             cte: ch_cte,
             doc_tipo: "CTeSimp".to_string(),
@@ -1781,7 +1798,11 @@ impl CteSimp {
             info_cte.fill_imposto(imposto);
         }
 
-        info_cte.aplicar_tomador();
+        let is_multimodal = inf.is_some_and(|i| {
+            i.ide.tp_serv.as_deref().map(str::trim) == Some("4")
+                || i.ide.modal.as_deref().map(str::trim) == Some("06")
+        });
+        info_cte.aplicar_tomador(is_multimodal);
         info_cte.get_unique_elements();
         info_cte.sync_model_collections();
         info_cte
@@ -2093,9 +2114,13 @@ impl CteOs {
             cte: ch_cte,
             doc_tipo: "CTeOS".to_string(),
             cancelado: None,
-            tomador_codigo: inf
-                .and_then(|i| i.ide.get_cod_tomador())
-                .or_else(|| inf.and_then(|i| i.toma.as_ref().and(Some(CodigoTomador::Outros)))),
+            tomador_codigo: inf.and_then(|i| {
+                i.ide.get_cod_tomador().or_else(|| {
+                    i.toma
+                        .get_ext_tomador()
+                        .and_then(|v| CodigoTomador::try_from(v).ok())
+                })
+            }),
             numero_da_nota: inf.and_then(|i| i.ide.get_num_cte()),
             nat_operacao: inf.and_then(|i| i.ide.nat_operacao.get_not_empty()),
             uf_inicio: inf.and_then(|i| i.ide.ufini.get_not_empty()),
@@ -2120,7 +2145,11 @@ impl CteOs {
             info_cte.fill_imposto(i.imposto.as_ref());
         }
 
-        info_cte.aplicar_tomador();
+        let is_multimodal = inf.is_some_and(|i| {
+            i.ide.tp_serv.as_deref().map(str::trim) == Some("4")
+                || i.ide.modal.as_deref().map(str::trim) == Some("06")
+        });
+        info_cte.aplicar_tomador(is_multimodal);
         info_cte.get_unique_elements();
         info_cte.sync_model_collections();
         info_cte
@@ -2906,5 +2935,33 @@ mod tests_gtve_and_cte_simp {
         let xml_zero = xml_vazio.replace("<vTPrest/>", "<vTPrest>0.00</vTPrest>");
         let p_zero: CteProc = from_str(&xml_zero).unwrap();
         assert_eq!(p_zero.get_info().valor_total, Some(0.0));
+    }
+
+    #[test]
+    fn test_tomador_multimodal_e_cte_simp_com_codigo_explicito() {
+        let xml_multi = r#"<cteProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/cte"><CTe><infCte Id="CTe35260211111111000191570010000000011000000011" versao="4.00"><ide><CFOP>5353</CFOP><nCT>1</nCT><tpServ>4</tpServ><modal>06</modal><toma4><toma>4</toma><CNPJ>11111111000191</CNPJ><xNome>OTM MODELO SA</xNome></toma4></ide><emit><CNPJ>11111111000191</CNPJ><xNome>OTM MODELO SA</xNome></emit><dest><CNPJ>22222222000191</CNPJ><xNome>DEST MODELO</xNome></dest><vPrest><vTPrest>500.00</vTPrest><vRec>500.00</vRec></vPrest><imp><ICMS><ICMS40><CST>40</CST></ICMS40></ICMS></imp></infCte></CTe><protCTe versao="4.00"><infProt><chCTe>35260211111111000191570010000000011000000011</chCTe><cStat>100</cStat></infProt></protCTe></cteProc>"#;
+        let p_multi: CteProc = from_str(xml_multi).unwrap();
+        let i_multi = p_multi.get_info();
+        assert_eq!(i_multi.tomador_codigo, Some(CodigoTomador::Outros));
+        assert!(!i_multi.tomador_igual_emitente);
+
+        let xml_simp = r#"<cteSimpProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/cte"><CTeSimp><infCte Id="CTe35260211111111000191570010000000021000000022" versao="4.00"><ide><CFOP>5352</CFOP><nCT>2</nCT></ide><emit><CNPJ>11111111000191</CNPJ><xNome>TRANS SIMP</xNome></emit><toma><toma>3</toma><CNPJ>22222222000191</CNPJ><xNome>TOMADOR DESTINATARIO</xNome></toma><total><vTPrest>300.00</vTPrest></total></infCte></CTeSimp><protCTe versao="4.00"><infProt><chCTe>35260211111111000191570010000000021000000022</chCTe><cStat>100</cStat></infProt></protCTe></cteSimpProc>"#;
+        let p_simp: CteSimpProc = from_str(xml_simp).unwrap();
+        let i_simp = p_simp
+            .cte_simp
+            .get_info(p_simp.prot_cte.inf_prot.ch_cte.get_key());
+        assert_eq!(i_simp.tomador_codigo, Some(CodigoTomador::Destinatario));
+        assert_eq!(
+            i_simp.get_cnpj_cpf_base_do_tomador().as_deref(),
+            Some("22.222.222")
+        );
+        let rec = &crate::ctes_to_receita(&[i_simp], false)[0];
+        assert_eq!(rec.participante_cnpj.as_deref(), Some("22.222.222/0001-91"));
+        assert_eq!(
+            rec.participante_nome.as_deref(),
+            Some("TOMADOR DESTINATARIO")
+        );
+        assert_eq!(rec.tomador_papel1.as_deref(), Some("Destinatário"));
+        assert_eq!(rec.tomador_cnpj1, None);
     }
 }

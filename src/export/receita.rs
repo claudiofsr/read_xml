@@ -386,25 +386,48 @@ type Partes = (
     Option<String>,
 );
 
+fn doc_ou_fallback(
+    cnpj: &Option<String>,
+    cpf: &Option<String>,
+    nome: &Option<String>,
+    fallback: impl FnOnce() -> (Option<String>, Option<String>),
+) -> (Option<String>, Option<String>) {
+    let par = doc_e_nome(cnpj, cpf, nome);
+    if par.0.is_some() || par.1.is_some() {
+        par
+    } else {
+        fallback()
+    }
+}
+
 fn cte_contrib_and_part(cte: &InfoCte) -> Partes {
+    let fallback_toma = || doc_e_nome(&cte.tomador_cnpj, &cte.tomador_cpf, &cte.tomador_nome);
     let (participante_doc, participante_nome) = match cte.tomador_codigo {
-        Some(CodigoTomador::Remetente) => {
-            doc_e_nome(&cte.remetente_cnpj, &cte.remetente_cpf, &cte.remetente_nome)
-        }
-        Some(CodigoTomador::Expedidor) => {
-            doc_e_nome(&cte.expedidor_cnpj, &cte.expedidor_cpf, &cte.expedidor_nome)
-        }
-        Some(CodigoTomador::Recebedor) => {
-            doc_e_nome(&cte.recebedor_cnpj, &cte.recebedor_cpf, &cte.recebedor_nome)
-        }
-        Some(CodigoTomador::Destinatario) => doc_e_nome(
+        Some(CodigoTomador::Remetente) => doc_ou_fallback(
+            &cte.remetente_cnpj,
+            &cte.remetente_cpf,
+            &cte.remetente_nome,
+            fallback_toma,
+        ),
+        Some(CodigoTomador::Expedidor) => doc_ou_fallback(
+            &cte.expedidor_cnpj,
+            &cte.expedidor_cpf,
+            &cte.expedidor_nome,
+            fallback_toma,
+        ),
+        Some(CodigoTomador::Recebedor) => doc_ou_fallback(
+            &cte.recebedor_cnpj,
+            &cte.recebedor_cpf,
+            &cte.recebedor_nome,
+            fallback_toma,
+        ),
+        Some(CodigoTomador::Destinatario) => doc_ou_fallback(
             &cte.destinatario_cnpj,
             &cte.destinatario_cpf,
             &cte.destinatario_nome,
+            fallback_toma,
         ),
-        Some(CodigoTomador::Outros) | None => {
-            doc_e_nome(&cte.tomador_cnpj, &cte.tomador_cpf, &cte.tomador_nome)
-        }
+        Some(CodigoTomador::Outros) | None => fallback_toma(),
     };
     let (contribuinte_doc, contribuinte_nome) =
         doc_e_nome(&cte.emitente_cnpj, &cte.emitente_cpf, &cte.emitente_nome);

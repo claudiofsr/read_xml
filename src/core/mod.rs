@@ -1,5 +1,7 @@
 mod aggregations;
 mod chave;
+mod cnpj;
+mod cpf;
 mod docs_fiscais;
 mod event;
 mod graph;
@@ -10,6 +12,8 @@ mod sampling;
 
 pub use aggregations::*;
 pub use chave::*;
+pub use cnpj::*;
+pub use cpf::*;
 pub use docs_fiscais::*;
 pub use event::*;
 pub use graph::*;

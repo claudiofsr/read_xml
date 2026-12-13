@@ -358,13 +358,9 @@ impl EvtMovOpFin {
             return None;
         }
         let alnum: String = ni.chars().filter(char::is_ascii_alphanumeric).collect();
-        if alnum.len() == 14 && alnum.bytes().any(|b| b.is_ascii_alphabetic()) {
-            return Some(format_cnpj_alnum(&alnum));
-        }
-        let digits = ni.remove_non_digits();
-        match digits.len() {
-            11 => Some(digits.format_cpf()),
-            14 => Some(format_cnpj_alnum(&digits)),
+        match alnum.len() {
+            11 => Some(crate::format_cpf_alnum(&alnum)),
+            14 => Some(format_cnpj_alnum(&alnum)),
             _ => Some(ni.to_string()),
         }
     }

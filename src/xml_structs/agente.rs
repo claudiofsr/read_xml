@@ -169,13 +169,13 @@ impl Agente {
             .map(crate::format_cnpj_alnum)
     }
 
-    /// Obtém o CPF do participante formatado com a máscara padrão.
+    /// Obtém o CPF (numérico ou alfanumérico) do participante formatado com a máscara padrão.
     pub fn get_cpf(&self) -> Option<String> {
         self.cpf
             .as_deref()
             .map(str::trim)
             .filter(|c| !c.is_empty())
-            .map(|c| c.format_cpf())
+            .map(crate::format_cpf_alnum)
     }
 
     /// Retorna o Código do Regime Tributário (CRT) de forma numérica.

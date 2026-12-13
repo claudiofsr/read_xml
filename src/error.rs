@@ -47,6 +47,14 @@ pub enum XmlParserError {
     #[error("Modelo de documento fiscal inválido: '{0}'")]
     InvalidModel(String),
 
+    /// CNPJ inválido ou com dígito verificador incorreto
+    #[error("CNPJ inválido: '{0}'")]
+    InvalidCnpj(String),
+
+    /// CPF inválido ou com dígito verificador incorreto
+    #[error("CPF inválido: '{0}'")]
+    InvalidCpf(String),
+
     /// Lock interno envenenado após falha em thread paralela
     #[error("Lock interno envenenado em '{0}'")]
     LockPoisoned(&'static str),
