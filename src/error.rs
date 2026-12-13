@@ -39,6 +39,18 @@ pub enum XmlParserError {
         path: PathBuf,
     },
 
+    /// Erro na chave de acesso fiscal ou no seu dígito verificador
+    #[error("Chave de acesso inválida: {0}")]
+    InvalidKey(#[from] crate::DVError),
+
+    /// Modelo de documento fiscal inválido ou vazio
+    #[error("Modelo de documento fiscal inválido: '{0}'")]
+    InvalidModel(String),
+
+    /// Lock interno envenenado após falha em thread paralela
+    #[error("Lock interno envenenado em '{0}'")]
+    LockPoisoned(&'static str),
+
     /// Erro genérico para validações lógicas (ex: chave inválida)
     #[error("Documento inválido: {0}")]
     InvalidDocument(String),

@@ -25,7 +25,7 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-use crate::{Arguments, Information, XmlParserError, XmlParserResult};
+use crate::{Arguments, Chave, Information, XmlParserError, XmlParserResult};
 
 /// Filtro global inicializado uma única vez a partir de `--filtro`.
 static KEY_FILTER: OnceLock<KeyFilter> = OnceLock::new();
@@ -34,8 +34,8 @@ static KEY_FILTER: OnceLock<KeyFilter> = OnceLock::new();
 #[derive(Debug)]
 pub struct KeyFilter {
     path: PathBuf,
-    keys: HashSet<String>,
-    found: Mutex<HashSet<String>>,
+    keys: HashSet<Chave>,
+    found: Mutex<HashSet<Chave>>,
 }
 
 impl KeyFilter {
@@ -55,19 +55,16 @@ impl KeyFilter {
                 source,
                 path: path.to_path_buf(),
             })?;
-            // Remove BOM UTF-8 eventual, espaços e normaliza via crate::normalize_key (caixa alta).
-            let Some(key) = crate::normalize_key(line.trim_start_matches('\u{feff}')) else {
-                continue;
-            };
-            if key.starts_with('#') {
+            let trimmed = line.trim_start_matches('\u{feff}').trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
                 continue;
             }
-            if key.len() == 44 && key.chars().all(|c| c.is_ascii_alphanumeric()) {
-                keys.insert(key);
+            if let Some(chave) = Chave::from_raw(trimmed) {
+                keys.insert(chave);
             } else {
                 invalid_count += 1;
                 if invalid_sample.len() < 5 {
-                    invalid_sample.push(format!("linha {}: {key:?}", idx + 1));
+                    invalid_sample.push(format!("linha {}: {:?}", idx + 1, trimmed.to_uppercase()));
                 }
             }
         }
@@ -97,11 +94,7 @@ impl KeyFilter {
     /// Retorna `true` se a chave informada consta no arquivo de filtro (case-insensitive).
     #[inline]
     pub fn contains(&self, chave: &str) -> bool {
-        if chave.len() == 44 && !chave.bytes().any(|b| b.is_ascii_lowercase()) {
-            self.keys.contains(chave)
-        } else {
-            crate::normalize_key(chave).is_some_and(|k| self.keys.contains(&k))
-        }
+        Chave::from_raw(chave.trim()).is_some_and(|c| self.keys.contains(&c))
     }
 
     /// Quantidade de chaves únicas solicitadas.
@@ -121,13 +114,11 @@ impl KeyFilter {
 
     /// Registra a chave de um documento efetivamente localizado no lote.
     fn mark_found(&self, chave: &str) {
-        let Some(norm) = crate::normalize_key(chave) else {
-            return;
-        };
-        if self.keys.contains(&norm)
+        if let Some(c) = Chave::from_raw(chave.trim())
+            && self.keys.contains(&c)
             && let Ok(mut found) = self.found.lock()
         {
-            found.insert(norm);
+            found.insert(c);
         }
     }
 
@@ -139,8 +130,8 @@ impl KeyFilter {
     /// Chaves solicitadas que não foram localizadas em nenhum documento do lote (ordenadas).
     pub fn missing_keys(&self) -> Vec<String> {
         let found = self.found.lock().map(|g| g.clone()).unwrap_or_default();
-        let mut missing: Vec<String> = self.keys.difference(&found).cloned().collect();
-        missing.sort();
+        let mut missing: Vec<String> = self.keys.difference(&found).map(Chave::to_string).collect();
+        missing.sort_unstable();
         missing
     }
 
@@ -276,7 +267,7 @@ mod tests_key_filter {
             path: PathBuf::from("teste.txt"),
             keys: keys
                 .iter()
-                .filter_map(|k| crate::normalize_key(k))
+                .filter_map(|k| Chave::from_raw(k.trim()))
                 .collect(),
             found: Mutex::new(HashSet::new()),
         }

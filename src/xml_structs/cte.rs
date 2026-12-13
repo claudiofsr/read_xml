@@ -399,7 +399,7 @@ pub struct InfoCte {
         serialize_with = "crate::serialize_model_map",
         default
     )]
-    pub referencias_por_modelo: BTreeMap<String, BTreeSet<String>>,
+    pub referencias_por_modelo: BTreeMap<crate::ModeloDoc, BTreeSet<String>>,
 
     /// Agrupamento ordenado de NCM e descrição de itens fiscais das NF-es.
     #[serde(
@@ -462,67 +462,76 @@ pub struct InfoCte {
     pub v_icms_st: Option<f64>,
 }
 
-crate::impl_sanitize_text!(
-    InfoCte,
-    versao,
-    emitente_cnpj,
-    emitente_cpf,
-    emitente_nome,
-    emitente_fantasia,
-    emitente_ender_municipio,
-    emitente_ender_estado,
-    remetente_cnpj,
-    remetente_cpf,
-    remetente_nome,
-    remetente_fantasia,
-    remetente_ender_municipio,
-    remetente_ender_estado,
-    remetente_nfes,
-    destinatario_cnpj,
-    destinatario_cpf,
-    destinatario_nome,
-    destinatario_fantasia,
-    destinatario_ender_municipio,
-    destinatario_ender_estado,
-    expedidor_cnpj,
-    expedidor_cpf,
-    expedidor_nome,
-    expedidor_fantasia,
-    expedidor_ender_municipio,
-    expedidor_ender_estado,
-    recebedor_cnpj,
-    recebedor_cpf,
-    recebedor_nome,
-    recebedor_fantasia,
-    recebedor_ender_municipio,
-    recebedor_ender_estado,
-    tomador_cnpj,
-    tomador_cpf,
-    tomador_nome,
-    tomador_fantasia,
-    tomador_ender_municipio,
-    tomador_ender_estado,
-    cte,
-    doc_tipo,
-    cancelado,
-    nat_operacao,
-    uf_inicio,
-    mun_inicio,
-    uf_termino,
-    mun_termino,
-    local_entrega_nome,
-    obs_gerais,
-    cte_complementar,
-    cte_anteriores,
-    nfes_vinculados,
-    nfes,
-    nfes_55,
-    nfces_65,
-    ctes_57,
-    gtves_64,
-    ctes_os_67,
-    ncm_descricao,
-);
+impl crate::SanitizeText for InfoCte {
+    fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
+        self.doc_tipo.sanitize(collapse_spaces, clean_escapes);
+        for campo in [
+            &mut self.versao,
+            &mut self.emitente_cnpj,
+            &mut self.emitente_cpf,
+            &mut self.emitente_nome,
+            &mut self.emitente_fantasia,
+            &mut self.emitente_ender_municipio,
+            &mut self.emitente_ender_estado,
+            &mut self.remetente_cnpj,
+            &mut self.remetente_cpf,
+            &mut self.remetente_nome,
+            &mut self.remetente_fantasia,
+            &mut self.remetente_ender_municipio,
+            &mut self.remetente_ender_estado,
+            &mut self.destinatario_cnpj,
+            &mut self.destinatario_cpf,
+            &mut self.destinatario_nome,
+            &mut self.destinatario_fantasia,
+            &mut self.destinatario_ender_municipio,
+            &mut self.destinatario_ender_estado,
+            &mut self.expedidor_cnpj,
+            &mut self.expedidor_cpf,
+            &mut self.expedidor_nome,
+            &mut self.expedidor_fantasia,
+            &mut self.expedidor_ender_municipio,
+            &mut self.expedidor_ender_estado,
+            &mut self.recebedor_cnpj,
+            &mut self.recebedor_cpf,
+            &mut self.recebedor_nome,
+            &mut self.recebedor_fantasia,
+            &mut self.recebedor_ender_municipio,
+            &mut self.recebedor_ender_estado,
+            &mut self.tomador_cnpj,
+            &mut self.tomador_cpf,
+            &mut self.tomador_nome,
+            &mut self.tomador_fantasia,
+            &mut self.tomador_ender_municipio,
+            &mut self.tomador_ender_estado,
+            &mut self.cte,
+            &mut self.cancelado,
+            &mut self.nat_operacao,
+            &mut self.uf_inicio,
+            &mut self.mun_inicio,
+            &mut self.uf_termino,
+            &mut self.mun_termino,
+            &mut self.local_entrega_nome,
+            &mut self.obs_gerais,
+        ] {
+            campo.sanitize(collapse_spaces, clean_escapes);
+        }
+        for lista in [
+            &mut self.remetente_nfes,
+            &mut self.cte_complementar,
+            &mut self.cte_anteriores,
+            &mut self.nfes_vinculados,
+            &mut self.nfes,
+            &mut self.nfes_55,
+            &mut self.nfces_65,
+            &mut self.ctes_57,
+            &mut self.gtves_64,
+            &mut self.ctes_os_67,
+            &mut self.ncm_descricao,
+        ] {
+            lista.sanitize(collapse_spaces, clean_escapes);
+        }
+    }
+}
 
 impl InfoCte {
     /// Obtém a chave de acesso única do CT-e se presente.
@@ -755,7 +764,7 @@ impl InfoCte {
             [&self.cte_complementar, &self.cte_anteriores]
                 .into_iter()
                 .flatten(),
-            "57",
+            crate::ModeloDoc::Cte57,
         )
     }
 
@@ -765,7 +774,7 @@ impl InfoCte {
             [&self.cte_complementar, &self.cte_anteriores]
                 .into_iter()
                 .flatten(),
-            "64",
+            crate::ModeloDoc::Gtve64,
         )
     }
 
@@ -775,7 +784,7 @@ impl InfoCte {
             [&self.cte_complementar, &self.cte_anteriores]
                 .into_iter()
                 .flatten(),
-            "67",
+            crate::ModeloDoc::CteOs67,
         )
     }
 
@@ -785,7 +794,7 @@ impl InfoCte {
             [&self.remetente_nfes, &self.nfes_vinculados]
                 .into_iter()
                 .flatten(),
-            "55",
+            crate::ModeloDoc::Nfe55,
         )
     }
 
@@ -795,16 +804,16 @@ impl InfoCte {
             [&self.remetente_nfes, &self.nfes_vinculados]
                 .into_iter()
                 .flatten(),
-            "65",
+            crate::ModeloDoc::Nfce65,
         )
     }
 
     /// Retorna apenas referências do mesmo modelo do próprio documento (57, 64 ou 67) para o grafo DSU.
     pub fn get_same_model_cte_refs(&self) -> Vec<String> {
-        match self.cte.as_deref().and_then(crate::key_model) {
-            Some("57") => self.get_correlated_ctes(),
-            Some("64") => self.get_correlated_gtves(),
-            Some("67") => self.get_correlated_ctes_os(),
+        match self.cte.as_deref().and_then(crate::ModeloDoc::from_chave) {
+            Some(crate::ModeloDoc::Cte57) => self.get_correlated_ctes(),
+            Some(crate::ModeloDoc::Gtve64) => self.get_correlated_gtves(),
+            Some(crate::ModeloDoc::CteOs67) => self.get_correlated_ctes_os(),
             _ => Vec::new(),
         }
     }
@@ -816,13 +825,13 @@ impl InfoCte {
             [&self.remetente_nfes, &self.nfes_vinculados, &self.nfes]
                 .into_iter()
                 .flatten(),
-            "55",
+            crate::ModeloDoc::Nfe55,
         );
         self.nfces_65 = crate::filter_keys_by_model(
             [&self.remetente_nfes, &self.nfes_vinculados, &self.nfces_65]
                 .into_iter()
                 .flatten(),
-            "65",
+            crate::ModeloDoc::Nfce65,
         );
         self.ctes_57 = self.get_correlated_ctes();
         self.gtves_64 = self.get_correlated_gtves();
@@ -1238,7 +1247,7 @@ impl InfCte {
     }
 }
 
-fn collect_cte_non_44_refs(inf: &InfCte, map: &mut BTreeMap<String, BTreeSet<String>>) {
+fn collect_cte_non_44_refs(inf: &InfCte, map: &mut BTreeMap<crate::ModeloDoc, BTreeSet<String>>) {
     if let Some(norm) = &inf.inf_cte_norm {
         if let Some(doc) = &norm.inf_doc {
             for nf in doc.inf_nf.iter().flatten() {

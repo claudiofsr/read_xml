@@ -5,6 +5,7 @@
 //! - `top_k` (`--maiores x`): Min-Heap de capacidade fixa `x` retendo os maiores valores.
 //! - `random_k` (`--random y`): Priority/Bottom-k Reservoir Sampling uniforme sem reposição.
 
+use serde::{Deserialize, Serialize};
 use std::{
     cmp::Ordering,
     collections::{BinaryHeap, HashSet},
@@ -17,7 +18,7 @@ use crate::{
 };
 
 /// Configuração validada de amostragem por tipo de documento fiscal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SampleConfig {
     pub total_limit: usize,
     pub top_k: usize,

@@ -26,7 +26,9 @@ fn print_results(seen: &HashMap<String, usize>, counter: usize) {
     keys.sort();
 
     for item in keys {
-        println!("{}: {:?}", item, seen.get(item).unwrap());
+        if let Some(count) = seen.get(item) {
+            println!("{item}: {count:?}");
+        }
     }
 
     println!("Found not considered nodes: {counter}");

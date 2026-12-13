@@ -707,7 +707,7 @@ fn run_sampled_out_of_core(
 
     let mut docs_fiscais = global_sampler
         .into_inner()
-        .map_err(|_| crate::XmlParserError::Export("Mutex poisoned on sampler merge".into()))?
+        .map_err(|_| crate::XmlParserError::LockPoisoned("run_sampled_out_of_core::sampler_merge"))?
         .into_docs();
 
     let cte_shards: BTreeSet<usize> = docs_fiscais
@@ -910,27 +910,31 @@ fn resolve_compact_graph(
         if !n.valid {
             continue;
         }
-        let n_mod = crate::key_model(&n.nfe);
+        let n_mod = crate::ModeloDoc::from_chave(&n.nfe);
         for cte_ref in &n.cte_refs {
             if cte_ref != &n.nfe && cte_valid.get(cte_ref.as_str()).copied().unwrap_or(false) {
-                if n_mod == Some("55") {
-                    if let Some(&comp_id) = comps.cte_to_comp.get(cte_ref) {
-                        comp_nfes[comp_id].insert(n.nfe.clone());
-                    } else {
-                        solo_nfes
-                            .entry(cte_ref.as_str())
-                            .or_default()
-                            .insert(n.nfe.clone());
+                match n_mod {
+                    Some(crate::ModeloDoc::Nfe55) => {
+                        if let Some(&comp_id) = comps.cte_to_comp.get(cte_ref) {
+                            comp_nfes[comp_id].insert(n.nfe.clone());
+                        } else {
+                            solo_nfes
+                                .entry(cte_ref.as_str())
+                                .or_default()
+                                .insert(n.nfe.clone());
+                        }
                     }
-                } else if n_mod == Some("65") {
-                    if let Some(&comp_id) = comps.cte_to_comp.get(cte_ref) {
-                        comp_nfces[comp_id].insert(n.nfe.clone());
-                    } else {
-                        solo_nfces
-                            .entry(cte_ref.as_str())
-                            .or_default()
-                            .insert(n.nfe.clone());
+                    Some(crate::ModeloDoc::Nfce65) => {
+                        if let Some(&comp_id) = comps.cte_to_comp.get(cte_ref) {
+                            comp_nfces[comp_id].insert(n.nfe.clone());
+                        } else {
+                            solo_nfces
+                                .entry(cte_ref.as_str())
+                                .or_default()
+                                .insert(n.nfe.clone());
+                        }
                     }
+                    _ => {}
                 }
             }
         }
@@ -1056,8 +1060,11 @@ fn resolve_compact_graph(
             continue;
         }
         let members = &comps.components[comp_id];
-        match members.first().and_then(|m| crate::key_model(m)) {
-            Some("57") => {
+        match members
+            .first()
+            .and_then(|m| crate::ModeloDoc::from_chave(m))
+        {
+            Some(crate::ModeloDoc::Cte57) => {
                 for nfe in nfes {
                     nfe_ctes
                         .entry(nfe.as_str())
@@ -1065,7 +1072,7 @@ fn resolve_compact_graph(
                         .extend(members.iter().map(String::as_str));
                 }
             }
-            Some("64") => {
+            Some(crate::ModeloDoc::Gtve64) => {
                 for nfe in nfes {
                     nfe_gtves_64
                         .entry(nfe.as_str())
@@ -1073,7 +1080,7 @@ fn resolve_compact_graph(
                         .extend(members.iter().map(String::as_str));
                 }
             }
-            Some("67") => {
+            Some(crate::ModeloDoc::CteOs67) => {
                 for nfe in nfes {
                     nfe_ctes_os_67
                         .entry(nfe.as_str())
@@ -1085,18 +1092,18 @@ fn resolve_compact_graph(
         }
     }
     for (&cte, nfes_set) in &solo_nfes {
-        match crate::key_model(cte) {
-            Some("57") => {
+        match crate::ModeloDoc::from_chave(cte) {
+            Some(crate::ModeloDoc::Cte57) => {
                 for nfe in nfes_set {
                     nfe_ctes.entry(nfe.as_str()).or_default().push(cte);
                 }
             }
-            Some("64") => {
+            Some(crate::ModeloDoc::Gtve64) => {
                 for nfe in nfes_set {
                     nfe_gtves_64.entry(nfe.as_str()).or_default().insert(cte);
                 }
             }
-            Some("67") => {
+            Some(crate::ModeloDoc::CteOs67) => {
                 for nfe in nfes_set {
                     nfe_ctes_os_67.entry(nfe.as_str()).or_default().insert(cte);
                 }
@@ -1109,8 +1116,11 @@ fn resolve_compact_graph(
             continue;
         }
         let members = &comps.components[comp_id];
-        match members.first().and_then(|m| crate::key_model(m)) {
-            Some("57") => {
+        match members
+            .first()
+            .and_then(|m| crate::ModeloDoc::from_chave(m))
+        {
+            Some(crate::ModeloDoc::Cte57) => {
                 for nfce in nfces {
                     nfe_ctes
                         .entry(nfce.as_str())
@@ -1118,7 +1128,7 @@ fn resolve_compact_graph(
                         .extend(members.iter().map(String::as_str));
                 }
             }
-            Some("64") => {
+            Some(crate::ModeloDoc::Gtve64) => {
                 for nfce in nfces {
                     nfe_gtves_64
                         .entry(nfce.as_str())
@@ -1126,7 +1136,7 @@ fn resolve_compact_graph(
                         .extend(members.iter().map(String::as_str));
                 }
             }
-            Some("67") => {
+            Some(crate::ModeloDoc::CteOs67) => {
                 for nfce in nfces {
                     nfe_ctes_os_67
                         .entry(nfce.as_str())
@@ -1138,18 +1148,18 @@ fn resolve_compact_graph(
         }
     }
     for (&cte, nfces_set) in &solo_nfces {
-        match crate::key_model(cte) {
-            Some("57") => {
+        match crate::ModeloDoc::from_chave(cte) {
+            Some(crate::ModeloDoc::Cte57) => {
                 for nfce in nfces_set {
                     nfe_ctes.entry(nfce.as_str()).or_default().push(cte);
                 }
             }
-            Some("64") => {
+            Some(crate::ModeloDoc::Gtve64) => {
                 for nfce in nfces_set {
                     nfe_gtves_64.entry(nfce.as_str()).or_default().insert(cte);
                 }
             }
-            Some("67") => {
+            Some(crate::ModeloDoc::CteOs67) => {
                 for nfce in nfces_set {
                     nfe_ctes_os_67.entry(nfce.as_str()).or_default().insert(cte);
                 }
@@ -1163,7 +1173,7 @@ fn resolve_compact_graph(
         if !n.valid {
             continue;
         }
-        let n_mod = crate::key_model(&n.nfe);
+        let n_mod = crate::ModeloDoc::from_chave(&n.nfe);
         for g in &n.gtve_refs {
             if cte_valid.get(g.as_str()).copied().unwrap_or(false) {
                 nfe_gtves_64
@@ -1182,7 +1192,7 @@ fn resolve_compact_graph(
         }
         for other_nfe in &n.nfe_refs {
             if other_nfe != &n.nfe
-                && crate::key_model(other_nfe) == n_mod
+                && crate::ModeloDoc::from_chave(other_nfe) == n_mod
                 && nfe_valid.get(other_nfe.as_str()).copied().unwrap_or(false)
             {
                 nfe_nfes

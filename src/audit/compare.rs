@@ -2111,8 +2111,13 @@ pub fn auditar_cte(
                         .get(k)
                         .map(String::as_str)
                         .unwrap_or_else(|| if alvo.contains(k) { "grafo DSU" } else { "—" });
-                    let model = doc_kind_from_key(k)
-                        .map_or_else(|| k.get(20..22).unwrap_or("?"), |dk| dk.as_upper_str());
+                    let model = doc_kind_from_key(k).map_or_else(
+                        || {
+                            crate::ModeloDoc::from_chave(k)
+                                .map_or_else(|| "?".to_string(), |m| m.to_string())
+                        },
+                        |dk| dk.as_upper_str().to_string(),
+                    );
                     out.push(format!(
                         "        {lado}: {k} (modelo {model}, origem: {tag})"
                     ));

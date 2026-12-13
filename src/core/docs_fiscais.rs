@@ -271,7 +271,7 @@ impl ColecaoFiscal {
             let mut solo_nfes: HashMap<String, HashSet<String>> = HashMap::new();
             for (cte, mut nfes) in cte_nfes {
                 nfes.retain(|doc| {
-                    crate::key_model(doc) == Some("55")
+                    crate::ModeloDoc::from_chave(doc) == Some(crate::ModeloDoc::Nfe55)
                         && nfe_info.contains_key(&KeyDoc::new(doc, true))
                 });
                 if nfes.is_empty() {
@@ -288,7 +288,7 @@ impl ColecaoFiscal {
             let mut solo_nfces: HashMap<String, HashSet<String>> = HashMap::new();
             for (cte, mut nfces) in cte_nfces {
                 nfces.retain(|doc| {
-                    crate::key_model(doc) == Some("65")
+                    crate::ModeloDoc::from_chave(doc) == Some(crate::ModeloDoc::Nfce65)
                         && nfe_info.contains_key(&KeyDoc::new(doc, true))
                 });
                 if nfces.is_empty() {
@@ -309,29 +309,32 @@ impl ColecaoFiscal {
                 let Some(nfe_key) = info.nfe.as_ref() else {
                     continue;
                 };
-                let nfe_mod = crate::key_model(nfe_key);
-                let is_55 = nfe_mod == Some("55");
+                let nfe_mod = crate::ModeloDoc::from_chave(nfe_key);
 
                 for cte_ref in info.get_correlated_ctes() {
                     if cte_ref != *nfe_key && cte_info.contains_key(&KeyDoc::new(&cte_ref, true)) {
-                        if is_55 {
-                            if let Some(&comp_id) = comps.cte_to_comp.get(&cte_ref) {
-                                comp_nfes[comp_id].insert(nfe_key.clone());
-                            } else {
-                                solo_nfes
-                                    .entry(cte_ref)
-                                    .or_default()
-                                    .insert(nfe_key.clone());
+                        match nfe_mod {
+                            Some(crate::ModeloDoc::Nfe55) => {
+                                if let Some(&comp_id) = comps.cte_to_comp.get(&cte_ref) {
+                                    comp_nfes[comp_id].insert(nfe_key.clone());
+                                } else {
+                                    solo_nfes
+                                        .entry(cte_ref)
+                                        .or_default()
+                                        .insert(nfe_key.clone());
+                                }
                             }
-                        } else if nfe_mod == Some("65") {
-                            if let Some(&comp_id) = comps.cte_to_comp.get(&cte_ref) {
-                                comp_nfces[comp_id].insert(nfe_key.clone());
-                            } else {
-                                solo_nfces
-                                    .entry(cte_ref)
-                                    .or_default()
-                                    .insert(nfe_key.clone());
+                            Some(crate::ModeloDoc::Nfce65) => {
+                                if let Some(&comp_id) = comps.cte_to_comp.get(&cte_ref) {
+                                    comp_nfces[comp_id].insert(nfe_key.clone());
+                                } else {
+                                    solo_nfces
+                                        .entry(cte_ref)
+                                        .or_default()
+                                        .insert(nfe_key.clone());
+                                }
                             }
+                            _ => {}
                         }
                     }
                 }
@@ -374,20 +377,27 @@ impl ColecaoFiscal {
                 }
                 let members = &comps.components[comp_id];
                 for nfe in nfes {
-                    let target = match members.first().and_then(|m| crate::key_model(m)) {
-                        Some("57") => nfe_ctes.entry(nfe.clone()).or_default(),
-                        Some("64") => nfe_gtves_64.entry(nfe.clone()).or_default(),
-                        Some("67") => nfe_ctes_os_67.entry(nfe.clone()).or_default(),
+                    let target = match members
+                        .first()
+                        .and_then(|m| crate::ModeloDoc::from_chave(m))
+                    {
+                        Some(crate::ModeloDoc::Cte57) => nfe_ctes.entry(nfe.clone()).or_default(),
+                        Some(crate::ModeloDoc::Gtve64) => {
+                            nfe_gtves_64.entry(nfe.clone()).or_default()
+                        }
+                        Some(crate::ModeloDoc::CteOs67) => {
+                            nfe_ctes_os_67.entry(nfe.clone()).or_default()
+                        }
                         _ => continue,
                     };
                     target.extend(members.iter().cloned());
                 }
             }
             for (cte, nfes) in &solo_nfes {
-                let target_map = match crate::key_model(cte) {
-                    Some("57") => &mut nfe_ctes,
-                    Some("64") => &mut nfe_gtves_64,
-                    Some("67") => &mut nfe_ctes_os_67,
+                let target_map = match crate::ModeloDoc::from_chave(cte) {
+                    Some(crate::ModeloDoc::Cte57) => &mut nfe_ctes,
+                    Some(crate::ModeloDoc::Gtve64) => &mut nfe_gtves_64,
+                    Some(crate::ModeloDoc::CteOs67) => &mut nfe_ctes_os_67,
                     _ => continue,
                 };
                 for nfe in nfes {
@@ -403,16 +413,19 @@ impl ColecaoFiscal {
                 }
                 let members = &comps.components[comp_id];
                 for nfce in nfces {
-                    match members.first().and_then(|m| crate::key_model(m)) {
-                        Some("57") => nfe_ctes
+                    match members
+                        .first()
+                        .and_then(|m| crate::ModeloDoc::from_chave(m))
+                    {
+                        Some(crate::ModeloDoc::Cte57) => nfe_ctes
                             .entry(nfce.clone())
                             .or_default()
                             .extend(members.iter().cloned()),
-                        Some("64") => nfe_gtves_64
+                        Some(crate::ModeloDoc::Gtve64) => nfe_gtves_64
                             .entry(nfce.clone())
                             .or_default()
                             .extend(members.iter().cloned()),
-                        Some("67") => nfe_ctes_os_67
+                        Some(crate::ModeloDoc::CteOs67) => nfe_ctes_os_67
                             .entry(nfce.clone())
                             .or_default()
                             .extend(members.iter().cloned()),
@@ -421,10 +434,10 @@ impl ColecaoFiscal {
                 }
             }
             for (cte, nfces) in &solo_nfces {
-                let target_map = match crate::key_model(cte) {
-                    Some("57") => &mut nfe_ctes,
-                    Some("64") => &mut nfe_gtves_64,
-                    Some("67") => &mut nfe_ctes_os_67,
+                let target_map = match crate::ModeloDoc::from_chave(cte) {
+                    Some(crate::ModeloDoc::Cte57) => &mut nfe_ctes,
+                    Some(crate::ModeloDoc::Gtve64) => &mut nfe_gtves_64,
+                    Some(crate::ModeloDoc::CteOs67) => &mut nfe_ctes_os_67,
                     _ => continue,
                 };
                 for nfce in nfces {

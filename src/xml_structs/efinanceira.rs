@@ -41,25 +41,6 @@ use crate::{
     xml_structs::assinaturas::Signature,
 };
 
-/// Macro auxiliar de exemplo para extração de nomes de campos de structs via reflexão.
-#[allow(unused_macros)]
-macro_rules! my_macro {
-    (pub struct $name:ident {
-        $(pub $field_name:ident: $field_type:ty,)*
-    }) => {
-        pub struct $name {
-            pub $($field_name: $field_type,)*
-        }
-
-        impl $name {
-            /// Retorna os nomes dos campos declarados na estrutura como strings estáticas.
-            fn get_field_names() -> Vec<&'static str> {
-                vec![$(stringify!($field_name)),*]
-            }
-        }
-    }
-}
-
 /// Representação intermediária e consolidada de uma conta financeira reportada.
 ///
 /// Consolida metadados da entidade declarante, informações cadastrais do titular
@@ -195,21 +176,26 @@ impl
     }
 }
 
-crate::impl_sanitize_text!(
-    InfoEFinanceira,
-    id,
-    ind_retificacao,
-    nr_recibo,
-    cnpj_do_declarante,
-    ni_do_declarado,
-    nome_declarado,
-    tp_conta,
-    sub_tp_conta,
-    num_conta,
-    forma_abertura_conta,
-    moeda,
-    pais_reportado,
-);
+impl crate::SanitizeText for InfoEFinanceira {
+    fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
+        for campo in [
+            &mut self.id,
+            &mut self.ind_retificacao,
+            &mut self.nr_recibo,
+            &mut self.cnpj_do_declarante,
+            &mut self.ni_do_declarado,
+            &mut self.nome_declarado,
+            &mut self.tp_conta,
+            &mut self.sub_tp_conta,
+            &mut self.num_conta,
+            &mut self.forma_abertura_conta,
+            &mut self.moeda,
+            &mut self.pais_reportado,
+        ] {
+            campo.sanitize(collapse_spaces, clean_escapes);
+        }
+    }
+}
 
 impl InfoEFinanceira {
     /// Calcula o comprimento em caracteres de cada campo para formatação em planilha Excel.

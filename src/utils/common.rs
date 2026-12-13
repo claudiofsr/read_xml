@@ -159,72 +159,15 @@ pub fn key_model(chave: &str) -> Option<&str> {
     chave.get(20..22)
 }
 
-/// Filtra e ordena chaves únicas cujo modelo (posições 20..22) coincide com `modelo`.
-pub fn filter_keys_by_model<'a, I>(refs: I, modelo: &str) -> Vec<String>
+/// Filtra e ordena chaves únicas cujo [`ModeloDoc`] coincide com `modelo`.
+pub fn filter_keys_by_model<'a, I>(refs: I, modelo: crate::ModeloDoc) -> Vec<String>
 where
     I: IntoIterator<Item = &'a String>,
 {
     refs.into_iter()
-        .filter(|chave| key_model(chave) == Some(modelo))
+        .filter(|chave| crate::ModeloDoc::from_chave(chave).as_ref() == Some(&modelo))
         .cloned()
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect()
-}
-
-//----------------------------------------------------------------------------//
-//                                   Tests                                    //
-//----------------------------------------------------------------------------//
-
-// cargo test -- --help
-// cargo test -- --nocapture
-// cargo test -- --show-output
-
-/// Run tests with:
-/// cargo test -- --show-output tests_utils
-#[cfg(test)]
-mod tests_utils {
-    use super::*;
-
-    // google: cte xml 4.0
-    // CTe Esquemas XML
-    // https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=0xlG1bdBass=
-
-    // NFe Esquemas XML
-    // https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=
-
-    #[test]
-    /// https://docs.rs/xml_schema_generator/latest/xml_schema_generator/
-    ///
-    /// `cargo test -- --show-output parse_xml_and_get_struct_from_str`
-    fn parse_xml_and_get_struct_from_str() -> XmlParserResult<()> {
-        use quick_xml::reader::Reader;
-        use xml_schema_generator::into_struct;
-
-        let xml = "<a b=\"c\">d</a>";
-        let mut reader = Reader::from_str(xml);
-
-        if let Ok(root) = into_struct(&mut reader) {
-            let struct_as_string = root.to_serde_struct(&Options::quick_xml_de());
-            // save this result as a .rs file and use it to (de)serialize an XML document with serde
-            println!("struct_as_string: {struct_as_string}");
-        }
-
-        Ok(())
-    }
-
-    #[test]
-    /// https://docs.rs/xml_schema_generator/latest/xml_schema_generator/
-    ///
-    /// `cargo test -- --show-output parse_xml_and_get_struct_from_file`
-    ///
-    /// `cargo test -- --show-output parse_xml_and_get_struct_from_file > /tmp/xml_struct.rs`
-    fn parse_xml_and_get_struct_from_file() -> XmlParserResult<()> {
-        let _xml_cte = PathBuf::from(r"35220998765432101234567894741048320396789012_CTe.xml");
-        let _xml_nfe = PathBuf::from(r"35220412345678901234567890123456789012345678_NFe.xml");
-
-        parse_xml_and_print_struct(&_xml_cte)?;
-
-        Ok(())
-    }
 }

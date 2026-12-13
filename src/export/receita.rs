@@ -808,8 +808,12 @@ pub fn convert_nfe_chunk_to_receita(
         descricao_natureza: texto_opt(first.nat_operacao.as_deref()),
         cancelada: format_cancelada(first.cancelado.as_deref()),
         origem: "NFe".to_string(),
-        modelo: match first.modelo.as_deref().map(str::trim) {
-            Some("65") => "Nota Fiscal de Consumidor Eletrônica",
+        modelo: match first
+            .modelo
+            .as_deref()
+            .and_then(crate::ModeloDoc::from_code)
+        {
+            Some(crate::ModeloDoc::Nfce65) => "Nota Fiscal de Consumidor Eletrônica",
             _ => "Nota Fiscal Eletrônica",
         }
         .to_string(),

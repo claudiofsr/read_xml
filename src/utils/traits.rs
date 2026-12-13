@@ -456,18 +456,6 @@ impl<T: SanitizeText + Send> SanitizeSliceExt for [T] {
     }
 }
 
-/// Macro DRY que gera `impl SanitizeText` a partir de uma única lista de campos textuais.
-#[macro_export]
-macro_rules! impl_sanitize_text {
-    ($ty:ty, $( $field:ident ),+ $(,)?) => {
-        impl $crate::SanitizeText for $ty {
-            fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
-                $( $crate::SanitizeText::sanitize(&mut self.$field, collapse_spaces, clean_escapes); )+
-            }
-        }
-    };
-}
-
 #[cfg(test)]
 mod tests_sanitize_text {
     use super::*;

@@ -5,10 +5,11 @@
 //! papel 0..3 com mesmo documento completo → código do papel; `Outros` (4)
 //! exige bloco `<toma4>`/`<tomaTerceiro>`/`<toma>` explícito; tomador == emitente
 //! sem papel 0..3 é alerta de auditoria.
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum CodigoTomador {
     Remetente = 0,
@@ -52,12 +53,12 @@ impl fmt::Display for CodigoTomador {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AlertaAuditoriaTomador {
     TomadorIgualEmitenteInconsistente,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ResultadoTomador {
     pub tomador_codigo: Option<CodigoTomador>,
     pub alerta: Option<AlertaAuditoriaTomador>,

@@ -261,7 +261,7 @@ pub struct InfoNfe {
         serialize_with = "crate::serialize_model_map",
         default
     )]
-    pub referencias_por_modelo: BTreeMap<String, BTreeSet<String>>,
+    pub referencias_por_modelo: BTreeMap<crate::ModeloDoc, BTreeSet<String>>,
 
     /// Detalhes de tomadores vinculados aos CT-es relacionados.
     #[serde(
@@ -352,39 +352,48 @@ pub struct InfoNfe {
     pub v_item_total: Option<f64>,
 }
 
-crate::impl_sanitize_text!(
-    InfoNfe,
-    versao,
-    emitente_cnpj,
-    emitente_cpf,
-    emitente_nome,
-    emitente_fantasia,
-    emitente_ender_municipio,
-    emitente_ender_estado,
-    destinatario_cnpj,
-    destinatario_cpf,
-    destinatario_nome,
-    destinatario_ender_municipio,
-    destinatario_ender_estado,
-    nfe,
-    doc_tipo,
-    cancelado,
-    modelo,
-    tp_nf,
-    nat_operacao,
-    descricao,
-    ncm,
-    info_adic_contribuinte,
-    info_adic_fisco,
-    ctes,
-    nfes_relacionadas,
-    nfes_55,
-    nfces_65,
-    ctes_57,
-    gtves_64,
-    ctes_os_67,
-    tomadores,
-);
+impl crate::SanitizeText for InfoNfe {
+    fn sanitize(&mut self, collapse_spaces: bool, clean_escapes: bool) {
+        self.doc_tipo.sanitize(collapse_spaces, clean_escapes);
+        for campo in [
+            &mut self.versao,
+            &mut self.emitente_cnpj,
+            &mut self.emitente_cpf,
+            &mut self.emitente_nome,
+            &mut self.emitente_fantasia,
+            &mut self.emitente_ender_municipio,
+            &mut self.emitente_ender_estado,
+            &mut self.destinatario_cnpj,
+            &mut self.destinatario_cpf,
+            &mut self.destinatario_nome,
+            &mut self.destinatario_ender_municipio,
+            &mut self.destinatario_ender_estado,
+            &mut self.nfe,
+            &mut self.cancelado,
+            &mut self.modelo,
+            &mut self.tp_nf,
+            &mut self.nat_operacao,
+            &mut self.descricao,
+            &mut self.ncm,
+            &mut self.info_adic_contribuinte,
+            &mut self.info_adic_fisco,
+        ] {
+            campo.sanitize(collapse_spaces, clean_escapes);
+        }
+        for lista in [
+            &mut self.ctes,
+            &mut self.nfes_relacionadas,
+            &mut self.nfes_55,
+            &mut self.nfces_65,
+            &mut self.ctes_57,
+            &mut self.gtves_64,
+            &mut self.ctes_os_67,
+            &mut self.tomadores,
+        ] {
+            lista.sanitize(collapse_spaces, clean_escapes);
+        }
+    }
+}
 
 impl InfoNfe {
     /// Retorna a chave de acesso da NF-e caso esteja presente.
@@ -421,34 +430,34 @@ impl InfoNfe {
 
     /// Consolida as chaves de NF-es correlacionadas (estrito modelo 55).
     pub fn get_correlated_nfes(&self) -> Vec<String> {
-        crate::filter_keys_by_model(&self.nfes_relacionadas, "55")
+        crate::filter_keys_by_model(&self.nfes_relacionadas, crate::ModeloDoc::Nfe55)
     }
 
     /// Consolida as chaves de NFC-es correlacionadas (estrito modelo 65).
     pub fn get_correlated_nfces(&self) -> Vec<String> {
-        crate::filter_keys_by_model(&self.nfes_relacionadas, "65")
+        crate::filter_keys_by_model(&self.nfes_relacionadas, crate::ModeloDoc::Nfce65)
     }
 
     /// Consolida as chaves de CT-es correlacionados (estrito modelo 57).
     pub fn get_correlated_ctes(&self) -> Vec<String> {
-        crate::filter_keys_by_model(&self.ctes, "57")
+        crate::filter_keys_by_model(&self.ctes, crate::ModeloDoc::Cte57)
     }
 
     /// Consolida as chaves de GTV-es correlacionadas (estrito modelo 64).
     pub fn get_correlated_gtves(&self) -> Vec<String> {
-        crate::filter_keys_by_model(&self.ctes, "64")
+        crate::filter_keys_by_model(&self.ctes, crate::ModeloDoc::Gtve64)
     }
 
     /// Consolida as chaves de CT-es OS correlacionados (estrito modelo 67).
     pub fn get_correlated_ctes_os(&self) -> Vec<String> {
-        crate::filter_keys_by_model(&self.ctes, "67")
+        crate::filter_keys_by_model(&self.ctes, crate::ModeloDoc::CteOs67)
     }
 
     /// Retorna apenas referências de documentos do mesmo modelo (55 ou 65).
     pub fn get_same_model_nfe_refs(&self) -> Vec<String> {
-        match self.nfe.as_deref().and_then(crate::key_model) {
-            Some("55") => self.get_correlated_nfes(),
-            Some("65") => self.get_correlated_nfces(),
+        match self.nfe.as_deref().and_then(crate::ModeloDoc::from_chave) {
+            Some(crate::ModeloDoc::Nfe55) => self.get_correlated_nfes(),
+            Some(crate::ModeloDoc::Nfce65) => self.get_correlated_nfces(),
             _ => Vec::new(),
         }
     }
@@ -459,9 +468,14 @@ impl InfoNfe {
         self.nfes_55 = self.get_correlated_nfes();
         self.nfces_65 = self.get_correlated_nfces();
         self.ctes_57 = self.get_correlated_ctes();
-        self.gtves_64 = crate::filter_keys_by_model(self.ctes.iter().chain(&self.gtves_64), "64");
-        self.ctes_os_67 =
-            crate::filter_keys_by_model(self.ctes.iter().chain(&self.ctes_os_67), "67");
+        self.gtves_64 = crate::filter_keys_by_model(
+            self.ctes.iter().chain(&self.gtves_64),
+            crate::ModeloDoc::Gtve64,
+        );
+        self.ctes_os_67 = crate::filter_keys_by_model(
+            self.ctes.iter().chain(&self.ctes_os_67),
+            crate::ModeloDoc::CteOs67,
+        );
 
         for chave in self
             .ctes
@@ -794,21 +808,27 @@ impl Nfe {
         let info_adic_fisco = self.get_info_adic_fisco();
         let valor_total_nfe = inf_nfe.and_then(|inf| inf.total.get_valor_nfe());
 
-        let mut extra_por_modelo: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut extra_por_modelo: BTreeMap<crate::ModeloDoc, BTreeSet<String>> = BTreeMap::new();
         let (mut nfes_relacionadas, mut ctes_diretos) = inf_nfe
             .map(|inf| inf.ide.get_correlated_refs())
             .unwrap_or_default();
         fn push_dfe_ref(
             dfe: &DFeReferenciado,
-            extra_por_modelo: &mut BTreeMap<String, BTreeSet<String>>,
+            extra_por_modelo: &mut BTreeMap<crate::ModeloDoc, BTreeSet<String>>,
             nfes_relacionadas: &mut Vec<String>,
             ctes_diretos: &mut Vec<String>,
         ) {
             if let Some(k) = dfe.chave_acesso.get_key() {
                 crate::insert_chave_in_model_map(extra_por_modelo, &k);
-                match crate::key_model(&k) {
-                    Some("57" | "64" | "67") => ctes_diretos.push(k),
-                    Some("55" | "65") => nfes_relacionadas.push(k),
+                match crate::ModeloDoc::from_chave(&k) {
+                    Some(
+                        crate::ModeloDoc::Cte57
+                        | crate::ModeloDoc::Gtve64
+                        | crate::ModeloDoc::CteOs67,
+                    ) => ctes_diretos.push(k),
+                    Some(crate::ModeloDoc::Nfe55 | crate::ModeloDoc::Nfce65) => {
+                        nfes_relacionadas.push(k);
+                    }
                     _ => {}
                 }
             }
@@ -821,6 +841,15 @@ impl Nfe {
                     &mut nfes_relacionadas,
                     &mut ctes_diretos,
                 );
+            }
+            if let Some(gov) = &inf.ide.g_compra_gov
+                && let Some(refs) = &gov.ref_dfe_ant
+            {
+                for raw in refs {
+                    if let Some(k) = Some(raw.as_str()).get_key() {
+                        crate::insert_chave_in_model_map(&mut extra_por_modelo, &k);
+                    }
+                }
             }
             for r in inf.ide.nfref.iter().flatten() {
                 if let Some(nf) = &r.ref_nf

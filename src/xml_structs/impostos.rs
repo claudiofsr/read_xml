@@ -412,78 +412,84 @@ pub struct GIcmsPrevistoPagtoAntecip {
     pub v_icms_previsto: Option<String>,
 }
 
-macro_rules! first_icms_opt {
-    ($self:ident, $( $variant:ident => $field:ident ),+ $(,)?) => {
-        None $( .or_else(|| $self.$variant.as_ref().and_then(|icms| icms.$field.parse_opt())) )+
-    };
-}
-
 impl Icms {
+    #[inline]
+    fn first_parsed<const N: usize>(candidates: [Option<&str>; N]) -> Option<f64> {
+        candidates
+            .into_iter()
+            .flatten()
+            .find_map(|s| Some(s).parse_opt())
+    }
+
     /// Obtém o valor monetário da Base de Cálculo do ICMS de forma declarativa.
     pub fn get_icms_valor_base_calc(&self) -> Option<f64> {
-        first_icms_opt!(
-            self,
-            icms00 => v_bc,
-            icms10 => v_bc,
-            icms20 => v_bc,
-            icms51 => v_bc,
-            icms70 => v_bc,
-            icms90 => v_bc,
-            icmspart => v_bc,
-            icmssn900 => v_bc,
-            icmsoutra_uf => v_bcoutra_uf,
-        )
+        Self::first_parsed([
+            self.icms00.as_ref().and_then(|i| i.v_bc.as_deref()),
+            self.icms10.as_ref().and_then(|i| i.v_bc.as_deref()),
+            self.icms20.as_ref().and_then(|i| i.v_bc.as_deref()),
+            self.icms51.as_ref().and_then(|i| i.v_bc.as_deref()),
+            self.icms70.as_ref().and_then(|i| i.v_bc.as_deref()),
+            self.icms90.as_ref().and_then(|i| i.v_bc.as_deref()),
+            self.icmspart.as_ref().and_then(|i| i.v_bc.as_deref()),
+            self.icmssn900.as_ref().and_then(|i| i.v_bc.as_deref()),
+            self.icmsoutra_uf
+                .as_ref()
+                .and_then(|i| i.v_bcoutra_uf.as_deref()),
+        ])
     }
 
     /// Obtém a alíquota percentual do ICMS de forma declarativa.
     pub fn get_icms_aliquota(&self) -> Option<f64> {
-        first_icms_opt!(
-            self,
-            icms00 => p_icms,
-            icms10 => p_icms,
-            icms20 => p_icms,
-            icms51 => p_icms,
-            icms70 => p_icms,
-            icms90 => p_icms,
-            icmspart => p_icms,
-            icmssn900 => p_icms,
-            icmsoutra_uf => p_icmsoutra_uf,
-        )
+        Self::first_parsed([
+            self.icms00.as_ref().and_then(|i| i.p_icms.as_deref()),
+            self.icms10.as_ref().and_then(|i| i.p_icms.as_deref()),
+            self.icms20.as_ref().and_then(|i| i.p_icms.as_deref()),
+            self.icms51.as_ref().and_then(|i| i.p_icms.as_deref()),
+            self.icms70.as_ref().and_then(|i| i.p_icms.as_deref()),
+            self.icms90.as_ref().and_then(|i| i.p_icms.as_deref()),
+            self.icmspart.as_ref().and_then(|i| i.p_icms.as_deref()),
+            self.icmssn900.as_ref().and_then(|i| i.p_icms.as_deref()),
+            self.icmsoutra_uf
+                .as_ref()
+                .and_then(|i| i.p_icmsoutra_uf.as_deref()),
+        ])
     }
 
     /// Obtém o valor monetário do ICMS de forma declarativa (incluindo layouts monofásicos e OutraUF).
     pub fn get_icms_valor_tributo(&self) -> Option<f64> {
-        first_icms_opt!(
-            self,
-            icms00 => v_icms,
-            icms10 => v_icms,
-            icms20 => v_icms,
-            icms51 => v_icms,
-            icms70 => v_icms,
-            icms90 => v_icms,
-            icmspart => v_icms,
-            icmssn900 => v_icms,
-            icmsoutra_uf => v_icmsoutra_uf,
-            icms02 => v_icms_mono,
-            icms15 => v_icms_mono,
-            icms53 => v_icms_mono,
-        )
+        Self::first_parsed([
+            self.icms00.as_ref().and_then(|i| i.v_icms.as_deref()),
+            self.icms10.as_ref().and_then(|i| i.v_icms.as_deref()),
+            self.icms20.as_ref().and_then(|i| i.v_icms.as_deref()),
+            self.icms51.as_ref().and_then(|i| i.v_icms.as_deref()),
+            self.icms70.as_ref().and_then(|i| i.v_icms.as_deref()),
+            self.icms90.as_ref().and_then(|i| i.v_icms.as_deref()),
+            self.icmspart.as_ref().and_then(|i| i.v_icms.as_deref()),
+            self.icmssn900.as_ref().and_then(|i| i.v_icms.as_deref()),
+            self.icmsoutra_uf
+                .as_ref()
+                .and_then(|i| i.v_icmsoutra_uf.as_deref()),
+            self.icms02.as_ref().and_then(|i| i.v_icms_mono.as_deref()),
+            self.icms15.as_ref().and_then(|i| i.v_icms_mono.as_deref()),
+            self.icms53.as_ref().and_then(|i| i.v_icms_mono.as_deref()),
+        ])
     }
 
     /// Obtém o valor monetário do ICMS por Substituição Tributária (ICMS-ST).
     pub fn get_icms_valor_st(&self) -> Option<f64> {
-        first_icms_opt!(
-            self,
-            icms10 => v_icmsst,
-            icms30 => v_icmsst,
-            icms70 => v_icmsst,
-            icms90 => v_icmsst,
-            icmspart => v_icmsst,
-            icmssn201 => v_icmsst,
-            icmssn202 => v_icmsst,
-            icmssn900 => v_icmsst,
-            icms15 => v_icms_mono_reten,
-        )
+        Self::first_parsed([
+            self.icms10.as_ref().and_then(|i| i.v_icmsst.as_deref()),
+            self.icms30.as_ref().and_then(|i| i.v_icmsst.as_deref()),
+            self.icms70.as_ref().and_then(|i| i.v_icmsst.as_deref()),
+            self.icms90.as_ref().and_then(|i| i.v_icmsst.as_deref()),
+            self.icmspart.as_ref().and_then(|i| i.v_icmsst.as_deref()),
+            self.icmssn201.as_ref().and_then(|i| i.v_icmsst.as_deref()),
+            self.icmssn202.as_ref().and_then(|i| i.v_icmsst.as_deref()),
+            self.icmssn900.as_ref().and_then(|i| i.v_icmsst.as_deref()),
+            self.icms15
+                .as_ref()
+                .and_then(|i| i.v_icms_mono_reten.as_deref()),
+        ])
     }
 
     /// Obtém o ICMS-ST para CT-e (inclui `ICMS60/vICMSSTRet`).
@@ -497,16 +503,15 @@ impl Icms {
 
     /// Obtém `vFCPST` do grupo ICMS.
     pub fn get_icms_v_fcpst(&self) -> Option<f64> {
-        first_icms_opt!(
-            self,
-            icms10 => v_fcpst,
-            icms30 => v_fcpst,
-            icms70 => v_fcpst,
-            icms90 => v_fcpst,
-            icmssn201 => v_fcpst,
-            icmssn202 => v_fcpst,
-            icmssn900 => v_fcpst,
-        )
+        Self::first_parsed([
+            self.icms10.as_ref().and_then(|i| i.v_fcpst.as_deref()),
+            self.icms30.as_ref().and_then(|i| i.v_fcpst.as_deref()),
+            self.icms70.as_ref().and_then(|i| i.v_fcpst.as_deref()),
+            self.icms90.as_ref().and_then(|i| i.v_fcpst.as_deref()),
+            self.icmssn201.as_ref().and_then(|i| i.v_fcpst.as_deref()),
+            self.icmssn202.as_ref().and_then(|i| i.v_fcpst.as_deref()),
+            self.icmssn900.as_ref().and_then(|i| i.v_fcpst.as_deref()),
+        ])
     }
 
     /// Retorna `vICMSDeson` somente quando `indDeduzDeson == "1"`.
@@ -538,13 +543,12 @@ impl Icms {
 
     /// Obtém o valor do crédito outorgado/presumido de ICMS (`vCred`).
     pub fn get_icms_valor_cred(&self) -> Option<f64> {
-        first_icms_opt!(
-            self,
-            icms20 => v_cred,
-            icms60 => v_cred,
-            icms90 => v_cred,
-            icmsoutra_uf => v_cred,
-        )
+        Self::first_parsed([
+            self.icms20.as_ref().and_then(|i| i.v_cred.as_deref()),
+            self.icms60.as_ref().and_then(|i| i.v_cred.as_deref()),
+            self.icms90.as_ref().and_then(|i| i.v_cred.as_deref()),
+            self.icmsoutra_uf.as_ref().and_then(|i| i.v_cred.as_deref()),
+        ])
     }
 }
 

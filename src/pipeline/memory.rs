@@ -119,7 +119,7 @@ pub fn run_in_memory(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParserR
     let xml_total = xml_counter.load(std::sync::atomic::Ordering::Relaxed);
     let mut docs_fiscais = docs_mutex
         .into_inner()
-        .map_err(|_| crate::XmlParserError::Export("Mutex poisoned in run_in_memory".into()))?;
+        .map_err(|_| crate::XmlParserError::LockPoisoned("run_in_memory"))?;
 
     if let Some(cfg) = sample_cfg {
         let global_sampler = Mutex::new(FiscalSampler::new(cfg));
@@ -142,7 +142,7 @@ pub fn run_in_memory(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParserR
 
         let sampled = global_sampler
             .into_inner()
-            .map_err(|_| crate::XmlParserError::Export("Mutex poisoned on sampler merge".into()))?
+            .map_err(|_| crate::XmlParserError::LockPoisoned("run_in_memory::sampler_merge"))?
             .into_docs();
         docs_fiscais.ctes = sampled.ctes;
         docs_fiscais.nfes = sampled.nfes;

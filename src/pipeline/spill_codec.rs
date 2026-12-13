@@ -92,7 +92,7 @@ impl ShardedZstdWriters {
         }
         let mut guard = self.encoders[shard]
             .lock()
-            .map_err(|_| XmlParserError::Export("Mutex poisoned in ShardedZstdWriters".into()))?;
+            .map_err(|_| XmlParserError::LockPoisoned("ShardedZstdWriters::write_chunk"))?;
         if let Some(enc) = guard.as_mut() {
             enc.write_all(bytes)?;
         }
@@ -103,7 +103,7 @@ impl ShardedZstdWriters {
         for m in self.encoders {
             let mut guard = m
                 .into_inner()
-                .map_err(|_| XmlParserError::Export("Mutex poisoned on finish".into()))?;
+                .map_err(|_| XmlParserError::LockPoisoned("ShardedZstdWriters::finish_all"))?;
             if let Some(enc) = guard.take() {
                 enc.finish()?;
             }
@@ -389,7 +389,7 @@ pub struct SpillCte {
     pub ctes_57: Vec<String>,
     pub gtves_64: Vec<String>,
     pub ctes_os_67: Vec<String>,
-    pub referencias_por_modelo: BTreeMap<String, BTreeSet<String>>,
+    pub referencias_por_modelo: BTreeMap<crate::ModeloDoc, BTreeSet<String>>,
     pub ncm_descricao: Vec<String>,
     pub valor_total_nfes: Option<f64>,
     pub valor_total: Option<f64>,
@@ -627,7 +627,7 @@ pub struct SpillNfe {
     pub ctes_57: Vec<String>,
     pub gtves_64: Vec<String>,
     pub ctes_os_67: Vec<String>,
-    pub referencias_por_modelo: BTreeMap<String, BTreeSet<String>>,
+    pub referencias_por_modelo: BTreeMap<crate::ModeloDoc, BTreeSet<String>>,
     pub tomadores: Vec<String>,
     pub valor_total_ctes: Option<f64>,
     pub valor_total_nfe: Option<f64>,
@@ -865,53 +865,45 @@ impl From<SpillEFinanceira> for InfoEFinanceira {
     }
 }
 
-macro_rules! impl_merge_order_fields {
-    ($ty:ty, $( $field:ident ),+ $(,)?) => {
-        impl MergeOrder for $ty {
-            fn cmp_order(&self, other: &Self) -> Ordering {
-                $(
-                    let o = self.$field.cmp(&other.$field);
-                    if o != Ordering::Equal {
-                        return o;
-                    }
-                )+
-                Ordering::Equal
-            }
-        }
-    };
+impl MergeOrder for SpillCte {
+    fn cmp_order(&self, other: &Self) -> Ordering {
+        self.emitente_cnpj
+            .cmp(&other.emitente_cnpj)
+            .then_with(|| self.emitente_cpf.cmp(&other.emitente_cpf))
+            .then_with(|| self.remetente_cnpj.cmp(&other.remetente_cnpj))
+            .then_with(|| self.remetente_cpf.cmp(&other.remetente_cpf))
+            .then_with(|| self.destinatario_cnpj.cmp(&other.destinatario_cnpj))
+            .then_with(|| self.destinatario_cpf.cmp(&other.destinatario_cpf))
+            .then_with(|| self.expedidor_cnpj.cmp(&other.expedidor_cnpj))
+            .then_with(|| self.expedidor_cpf.cmp(&other.expedidor_cpf))
+            .then_with(|| self.recebedor_cnpj.cmp(&other.recebedor_cnpj))
+            .then_with(|| self.recebedor_cpf.cmp(&other.recebedor_cpf))
+            .then_with(|| self.data_emissao.cmp(&other.data_emissao))
+            .then_with(|| self.cte.cmp(&other.cte))
+    }
 }
 
-impl_merge_order_fields!(
-    SpillCte,
-    emitente_cnpj,
-    emitente_cpf,
-    remetente_cnpj,
-    remetente_cpf,
-    destinatario_cnpj,
-    destinatario_cpf,
-    expedidor_cnpj,
-    expedidor_cpf,
-    recebedor_cnpj,
-    recebedor_cpf,
-    data_emissao,
-    cte
-);
-impl_merge_order_fields!(
-    SpillNfe,
-    emitente_cnpj,
-    emitente_cpf,
-    data_emissao,
-    nfe,
-    n_item
-);
-impl_merge_order_fields!(
-    SpillEFinanceira,
-    cnpj_do_declarante,
-    ni_do_declarado,
-    ano_mes_caixa,
-    num_conta,
-    id
-);
+impl MergeOrder for SpillNfe {
+    fn cmp_order(&self, other: &Self) -> Ordering {
+        self.emitente_cnpj
+            .cmp(&other.emitente_cnpj)
+            .then_with(|| self.emitente_cpf.cmp(&other.emitente_cpf))
+            .then_with(|| self.data_emissao.cmp(&other.data_emissao))
+            .then_with(|| self.nfe.cmp(&other.nfe))
+            .then_with(|| self.n_item.cmp(&other.n_item))
+    }
+}
+
+impl MergeOrder for SpillEFinanceira {
+    fn cmp_order(&self, other: &Self) -> Ordering {
+        self.cnpj_do_declarante
+            .cmp(&other.cnpj_do_declarante)
+            .then_with(|| self.ni_do_declarado.cmp(&other.ni_do_declarado))
+            .then_with(|| self.ano_mes_caixa.cmp(&other.ano_mes_caixa))
+            .then_with(|| self.num_conta.cmp(&other.num_conta))
+            .then_with(|| self.id.cmp(&other.id))
+    }
+}
 
 #[cfg(test)]
 mod tests_spill_order {

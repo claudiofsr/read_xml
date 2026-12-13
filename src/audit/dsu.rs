@@ -3,6 +3,7 @@
 //! Reutiliza `for_each_xml`, `peek_root_tag_bytes`, `get_xml_serialized_from_bytes`
 //! e `CteComponents` do projeto sem acoplar logica de auditoria em `src/core/graph.rs`.
 
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::PathBuf,
@@ -14,7 +15,7 @@ use crate::{
     peek_root_tag_bytes,
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CteAuditGraphEntry {
     pub valid: bool,
     pub direct_ctes: BTreeSet<String>,
@@ -24,7 +25,7 @@ pub struct CteAuditGraphEntry {
     pub expected_nfces_65: BTreeSet<String>,
     pub expected_gtves_64: BTreeSet<String>,
     pub expected_ctes_os_67: BTreeSet<String>,
-    pub referencias_por_modelo: BTreeMap<String, BTreeSet<String>>,
+    pub referencias_por_modelo: BTreeMap<crate::ModeloDoc, BTreeSet<String>>,
 }
 
 pub type CteAuditGraph = HashMap<String, CteAuditGraphEntry>;
@@ -51,7 +52,7 @@ struct CteScannedRefs {
     nfces_65: BTreeSet<String>,
     gtves_64: BTreeSet<String>,
     ctes_os_67: BTreeSet<String>,
-    referencias_por_modelo: BTreeMap<String, BTreeSet<String>>,
+    referencias_por_modelo: BTreeMap<crate::ModeloDoc, BTreeSet<String>>,
 }
 
 #[derive(Default)]
@@ -70,8 +71,7 @@ fn bytes_match_any(raw: &[u8], hints: &[&[u8]]) -> bool {
 
 #[inline]
 fn norm_key_44(raw: &str) -> Option<String> {
-    let k = crate::normalize_key(raw)?;
-    (k.len() == 44 && k.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(k)
+    crate::Chave::from_raw(raw.trim()).map(|c| c.to_string())
 }
 
 /// Constroi o grafo DSU CT-e <-> CT-e e CT-e <-> NF-e em paralelo via `for_each_xml` e `CteComponents`.
@@ -228,28 +228,28 @@ pub fn construir_grafo_cte_audit(
 
     let mut scan = scan_mutex.into_inner().unwrap_or_default();
     for (ch, (ec, en)) in scan.ev_cte_links {
-        let ch_mod = crate::key_model(&ch).map(str::to_string);
+        let ch_mod = crate::ModeloDoc::from_chave(&ch);
         if let Some(refs) = scan.ctes.get_mut(&ch) {
             for k in ec {
-                match crate::key_model(&k) {
-                    m if m == ch_mod.as_deref() => {
+                match crate::ModeloDoc::from_chave(&k) {
+                    m if m.is_some() && m == ch_mod => {
                         refs.same_model_ctes.insert(k);
                     }
-                    Some("64") => {
+                    Some(crate::ModeloDoc::Gtve64) => {
                         refs.gtves_64.insert(k);
                     }
-                    Some("67") => {
+                    Some(crate::ModeloDoc::CteOs67) => {
                         refs.ctes_os_67.insert(k);
                     }
                     _ => {}
                 }
             }
             for k in en {
-                match crate::key_model(&k) {
-                    Some("55") => {
+                match crate::ModeloDoc::from_chave(&k) {
+                    Some(crate::ModeloDoc::Nfe55) => {
                         refs.nfes_55.insert(k);
                     }
-                    Some("65") => {
+                    Some(crate::ModeloDoc::Nfce65) => {
                         refs.nfces_65.insert(k);
                     }
                     _ => {}
@@ -273,15 +273,15 @@ pub fn construir_grafo_cte_audit(
         .cloned()
         .collect();
 
-    // DSU estritamente estratificado por modelo (57<->57, 64<->64, 67<->67)
+    // DSU estritamente estratificado por ModeloDoc (57<->57, 64<->64, 67<->67)
     let mut cte_adj: HashMap<&String, Vec<&String>> = HashMap::new();
     for ch in &valid_ctes {
-        let ch_mod = crate::key_model(ch);
+        let ch_mod = crate::ModeloDoc::from_chave(ch);
         if let Some(refs) = scan.ctes.get(ch) {
             let neighbors: Vec<&String> = refs
                 .same_model_ctes
                 .iter()
-                .filter(|r| crate::key_model(r) == ch_mod && valid_ctes.contains(*r))
+                .filter(|r| crate::ModeloDoc::from_chave(r) == ch_mod && valid_ctes.contains(*r))
                 .collect();
             if !neighbors.is_empty() {
                 cte_adj.insert(ch, neighbors);
@@ -330,29 +330,35 @@ pub fn construir_grafo_cte_audit(
         if !valid_nfes.contains(n) {
             continue;
         }
-        let n_mod = crate::key_model(n);
+        let n_mod = crate::ModeloDoc::from_chave(n);
         for ch in c_refs {
-            if !valid_ctes.contains(ch) || crate::key_model(ch) != Some("57") {
+            if !valid_ctes.contains(ch)
+                || crate::ModeloDoc::from_chave(ch) != Some(crate::ModeloDoc::Cte57)
+            {
                 continue;
             }
-            if n_mod == Some("55") {
-                if let Some(&comp_id) = comps.cte_to_comp.get(ch) {
-                    comp_valid_nfes_55[comp_id].insert(n.clone());
-                } else {
-                    solo_valid_nfes_55
-                        .entry(ch.clone())
-                        .or_default()
-                        .insert(n.clone());
+            match n_mod {
+                Some(crate::ModeloDoc::Nfe55) => {
+                    if let Some(&comp_id) = comps.cte_to_comp.get(ch) {
+                        comp_valid_nfes_55[comp_id].insert(n.clone());
+                    } else {
+                        solo_valid_nfes_55
+                            .entry(ch.clone())
+                            .or_default()
+                            .insert(n.clone());
+                    }
                 }
-            } else if n_mod == Some("65") {
-                if let Some(&comp_id) = comps.cte_to_comp.get(ch) {
-                    comp_valid_nfces_65[comp_id].insert(n.clone());
-                } else {
-                    solo_valid_nfces_65
-                        .entry(ch.clone())
-                        .or_default()
-                        .insert(n.clone());
+                Some(crate::ModeloDoc::Nfce65) => {
+                    if let Some(&comp_id) = comps.cte_to_comp.get(ch) {
+                        comp_valid_nfces_65[comp_id].insert(n.clone());
+                    } else {
+                        solo_valid_nfces_65
+                            .entry(ch.clone())
+                            .or_default()
+                            .insert(n.clone());
+                    }
                 }
+                _ => {}
             }
         }
     }

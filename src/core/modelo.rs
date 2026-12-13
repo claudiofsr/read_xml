@@ -4,82 +4,116 @@
 //! códigos `mod`/`tpDoc` de documentos referenciados), preservando códigos atípicos em
 //! [`ModeloDoc::Outro`] sem inventar valores nem misturar categorias.
 
-use serde::Serializer;
+use serde::{Deserialize, Serialize, Serializer};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
 };
 
 /// Modelo oficial de documento fiscal eletrônico ou convencional.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum ModeloDoc {
     /// 01 - Nota Fiscal (modelo 1 / 1A)
+    #[serde(rename = "01")]
     NotaFiscal01,
     /// 1B - Nota Fiscal Avulsa
+    #[serde(rename = "1B")]
     NotaFiscalAvulsa1B,
     /// 02 - Nota Fiscal de Venda a Consumidor
+    #[serde(rename = "02")]
     NotaConsumidor02,
     /// 2D - Cupom Fiscal emitido por ECF
+    #[serde(rename = "2D")]
     CupomFiscal2D,
     /// 2E - Bilhete de Passagem emitido por ECF
+    #[serde(rename = "2E")]
     BilhetePassagemEcf2E,
     /// 04 - Nota Fiscal de Produtor
+    #[serde(rename = "04")]
     NotaProdutor04,
     /// 06 - Nota Fiscal / Conta de Energia Elétrica
+    #[serde(rename = "06")]
     EnergiaEletrica06,
     /// 07 - Nota Fiscal de Serviço de Transporte
+    #[serde(rename = "07")]
     ServicoTransporte07,
     /// 08 - Conhecimento de Transporte Rodoviário de Cargas (CTRC)
+    #[serde(rename = "08")]
     Ctrc08,
     /// 8B - Conhecimento de Transporte de Cargas Avulso
+    #[serde(rename = "8B")]
     CtrcAvulso8B,
     /// 09 - Conhecimento de Transporte Aquaviário de Cargas (CTAC)
+    #[serde(rename = "09")]
     Ctac09,
     /// 10 - Conhecimento Aéreo
+    #[serde(rename = "10")]
     ConhecimentoAereo10,
     /// 11 - Conhecimento de Transporte Ferroviário de Cargas (CTFC)
+    #[serde(rename = "11")]
     Ctfc11,
     /// 21 - Nota Fiscal de Serviço de Comunicação
+    #[serde(rename = "21")]
     Comunicacao21,
     /// 22 - Nota Fiscal de Serviço de Telecomunicação
+    #[serde(rename = "22")]
     Telecomunicacao22,
     /// 26 - Conhecimento de Transporte Multimodal de Cargas (CTMC)
+    #[serde(rename = "26")]
     Ctmc26,
     /// 27 - Nota Fiscal de Serviço de Transporte Ferroviário (NFFT)
+    #[serde(rename = "27")]
     Nfft27,
     /// 28 - Nota Fiscal / Conta de Fornecimento de Gás Canalizado
+    #[serde(rename = "28")]
     GasCanalizado28,
     /// 29 - Nota Fiscal / Conta de Fornecimento de Água Canalizada
+    #[serde(rename = "29")]
     AguaCanalizada29,
     /// 55 - Nota Fiscal Eletrônica (NF-e)
+    #[serde(rename = "55")]
     Nfe55,
     /// 57 - Conhecimento de Transporte Eletrônico (CT-e / CT-e Simplificado)
+    #[serde(rename = "57")]
     Cte57,
     /// 58 - Manifesto Eletrônico de Documentos Fiscais (MDF-e)
+    #[serde(rename = "58")]
     Mdfe58,
     /// 59 - Cupom Fiscal Eletrônico (CF-e-SAT)
+    #[serde(rename = "59")]
     CfeSat59,
     /// 60 - Cupom Fiscal Eletrônico (CF-e-ECF)
+    #[serde(rename = "60")]
     CfeEcf60,
     /// 62 - Nota Fiscal Fatura de Serviços de Comunicação Eletrônica (NFCom)
+    #[serde(rename = "62")]
     Nfcom62,
     /// 63 - Bilhete de Passagem Eletrônico (BP-e)
+    #[serde(rename = "63")]
     Bpe63,
     /// 64 - Guia de Transporte de Valores Eletrônica (GTV-e)
+    #[serde(rename = "64")]
     Gtve64,
     /// 65 - Nota Fiscal de Consumidor Eletrônica (NFC-e)
+    #[serde(rename = "65")]
     Nfce65,
     /// 66 - Nota Fiscal de Energia Elétrica Eletrônica (NF3e)
+    #[serde(rename = "66")]
     Nf3e66,
     /// 67 - Conhecimento de Transporte Eletrônico para Outros Serviços (CT-e OS)
+    #[serde(rename = "67")]
     CteOs67,
     /// 75 - Nota Fiscal de Água e Saneamento Eletrônica (NFAg)
+    #[serde(rename = "75")]
     Nfag75,
     /// 76 - Nota Fiscal Eletrônica do Gás (NFGas)
+    #[serde(rename = "76")]
     Nfgas76,
     /// 77 - Nota Fiscal Eletrônica de Alienação de Bens Imóveis (NF-e ABI)
+    #[serde(rename = "77")]
     NfeAbi77,
     /// 99 - Declaração de Conteúdo Eletrônica (DC-e) / Outros documentos fiscais
+    #[serde(rename = "99")]
     Dce99,
     /// Código atípico ou não catalogado (preservado sem distorção)
     Outro(String),
@@ -99,10 +133,8 @@ impl ModeloDoc {
         }
     }
 
-    /// Constrói [`ModeloDoc`] a partir do código literal do modelo (`mod` / `tpDoc`).
-    pub fn from_code(raw: &str) -> Option<Self> {
-        let code = Self::normalize_code(raw)?;
-        Some(match code.as_str() {
+    fn from_normalized_code(code: &str) -> Self {
+        match code {
             "01" => Self::NotaFiscal01,
             "1B" => Self::NotaFiscalAvulsa1B,
             "02" => Self::NotaConsumidor02,
@@ -137,14 +169,25 @@ impl ModeloDoc {
             "76" => Self::Nfgas76,
             "77" => Self::NfeAbi77,
             "99" => Self::Dce99,
-            _ => Self::Outro(code),
-        })
+            _ => Self::Outro(code.to_string()),
+        }
     }
 
-    /// Extrai o [`ModeloDoc`] das posições `20..22` de uma chave de acesso de 44 caracteres.
+    /// Constrói [`ModeloDoc`] a partir do código literal do modelo (`mod` / `tpDoc`).
+    pub fn from_code(raw: &str) -> Option<Self> {
+        Self::normalize_code(raw).map(|code| Self::from_normalized_code(&code))
+    }
+
+    /// Constrói [`ModeloDoc`] de forma infalível a partir de 2 bytes ASCII validados.
+    pub fn from_bytes(b0: u8, b1: u8) -> Self {
+        let bytes = [b0.to_ascii_uppercase(), b1.to_ascii_uppercase()];
+        let code = std::str::from_utf8(&bytes).unwrap_or("00");
+        Self::from_normalized_code(code)
+    }
+
+    /// Extrai o [`ModeloDoc`] de uma chave de acesso de 44 caracteres via [`crate::Chave`].
     pub fn from_chave(chave: &str) -> Option<Self> {
-        let code = crate::key_model(chave.trim())?;
-        Self::from_code(code)
+        crate::Chave::from_raw(chave.trim()).map(|c| c.modelo())
     }
 
     /// Código canônico de 2 caracteres do modelo.
@@ -263,34 +306,32 @@ pub fn lookup_modelo_desc(codigo: &str) -> &'static str {
     ModeloDoc::from_code(codigo).map_or("", |m| m.descricao())
 }
 
-/// Insere uma chave eletrônica (44 caracteres) no mapa estratificado pelo seu modelo (`20..22`).
-pub fn insert_chave_in_model_map(map: &mut BTreeMap<String, BTreeSet<String>>, chave: &str) {
+/// Insere uma chave eletrônica (44 caracteres) no mapa estratificado pelo seu [`ModeloDoc`].
+pub fn insert_chave_in_model_map(map: &mut BTreeMap<ModeloDoc, BTreeSet<String>>, chave: &str) {
     let trimmed = chave.trim();
     if let Some(modelo) = ModeloDoc::from_chave(trimmed) {
-        map.entry(modelo.code().to_string())
-            .or_default()
-            .insert(trimmed.to_string());
+        map.entry(modelo).or_default().insert(trimmed.to_string());
     }
 }
 
-/// Insere uma referência convencional/papel no mapa estratificado pelo código do modelo (`mod` / `tpDoc`).
+/// Insere uma referência convencional/papel no mapa estratificado pelo [`ModeloDoc`] (`mod` / `tpDoc`).
 pub fn insert_doc_in_model_map(
-    map: &mut BTreeMap<String, BTreeSet<String>>,
+    map: &mut BTreeMap<ModeloDoc, BTreeSet<String>>,
     raw_model: &str,
     identificador: String,
 ) {
     if identificador.is_empty() {
         return;
     }
-    if let Some(code) = ModeloDoc::normalize_code(raw_model) {
-        map.entry(code).or_default().insert(identificador);
+    if let Some(modelo) = ModeloDoc::from_code(raw_model) {
+        map.entry(modelo).or_default().insert(identificador);
     }
 }
 
-/// Mescla todas as referências de `src` para `dst` preservando a estratificação por modelo.
+/// Mescla todas as referências de `src` para `dst` preservando a estratificação por [`ModeloDoc`].
 pub fn merge_model_maps(
-    dst: &mut BTreeMap<String, BTreeSet<String>>,
-    src: &BTreeMap<String, BTreeSet<String>>,
+    dst: &mut BTreeMap<ModeloDoc, BTreeSet<String>>,
+    src: &BTreeMap<ModeloDoc, BTreeSet<String>>,
 ) {
     for (modelo, chaves) in src {
         dst.entry(modelo.clone())
@@ -299,8 +340,8 @@ pub fn merge_model_maps(
     }
 }
 
-/// Formata o mapa estratificado por modelo de forma determinística (vazio se sem entradas).
-pub fn format_model_map(map: &BTreeMap<String, BTreeSet<String>>) -> String {
+/// Formata o mapa estratificado por [`ModeloDoc`] de forma determinística (vazio se sem entradas).
+pub fn format_model_map(map: &BTreeMap<ModeloDoc, BTreeSet<String>>) -> String {
     if map.is_empty() {
         return String::new();
     }
@@ -310,7 +351,7 @@ pub fn format_model_map(map: &BTreeMap<String, BTreeSet<String>>) -> String {
             out.push_str(", ");
         }
         out.push('(');
-        out.push_str(modelo);
+        out.push_str(modelo.code());
         out.push_str(": ");
         for (k_idx, k) in chaves.iter().enumerate() {
             if k_idx > 0 {
@@ -324,9 +365,9 @@ pub fn format_model_map(map: &BTreeMap<String, BTreeSet<String>>) -> String {
     out
 }
 
-/// Serializador Serde para [`BTreeMap<String, BTreeSet<String>>`] em CSV/XLSX.
+/// Serializador Serde para [`BTreeMap<ModeloDoc, BTreeSet<String>>`] em CSV/XLSX.
 pub fn serialize_model_map<S>(
-    map: &BTreeMap<String, BTreeSet<String>>,
+    map: &BTreeMap<ModeloDoc, BTreeSet<String>>,
     serializer: S,
 ) -> Result<S::Ok, S::Error>
 where
@@ -374,7 +415,7 @@ mod tests_modelo {
     }
 
     #[test]
-    fn model_map_estratifica_e_formata_sem_misturar() {
+    fn model_map_estratifica_e_roundtrip_serde() {
         let mut map = BTreeMap::new();
         insert_chave_in_model_map(&mut map, "35260111111111000191580010000000101000000101");
         insert_chave_in_model_map(&mut map, "35260111111111000191620010000000201000000202");
@@ -383,14 +424,23 @@ mod tests_modelo {
         insert_doc_in_model_map(&mut map, "35", "DOC-35".to_string());
 
         assert_eq!(map.len(), 5);
-        assert_eq!(map["22"].len(), 1);
-        assert_eq!(map["35"].len(), 1);
-        assert_eq!(map["58"].len(), 1);
-        assert_eq!(map["62"].len(), 1);
-        assert_eq!(map["99"].len(), 1);
+        assert_eq!(map[&ModeloDoc::Telecomunicacao22].len(), 1);
+        assert_eq!(map[&ModeloDoc::Outro("35".to_string())].len(), 1);
+        assert_eq!(map[&ModeloDoc::Mdfe58].len(), 1);
+        assert_eq!(map[&ModeloDoc::Nfcom62].len(), 1);
+        assert_eq!(map[&ModeloDoc::Dce99].len(), 1);
         assert!(format_model_map(&BTreeMap::new()).is_empty());
         assert!(
             format_model_map(&map).contains("(58: 35260111111111000191580010000000101000000101)")
         );
+
+        let bin = postcard::to_stdvec(&map).unwrap();
+        let back: BTreeMap<ModeloDoc, BTreeSet<String>> = postcard::from_bytes(&bin).unwrap();
+        assert_eq!(back, map);
+
+        let json = serde_json::to_string(&ModeloDoc::Cte57).unwrap();
+        assert_eq!(json, r#""57""#);
+        let parsed: ModeloDoc = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, ModeloDoc::Cte57);
     }
 }

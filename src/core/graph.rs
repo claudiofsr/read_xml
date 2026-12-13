@@ -3,6 +3,7 @@
 //! Modela as relações entre CT-es (subcontratações, redespachos, complementares)
 //! e mapeia a relação bipartida CT-e <-> NF-e via Union-Find (DSU).
 
+use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashMap};
 
 /// Identificador de documento fiscal para correlação indexada por validade/cancelamento.
@@ -155,7 +156,7 @@ impl DisjointSet {
 /// Resumo pré-calculado de NF-es por componente DSU: `(chaves, ncm_descricao, valor_total)`.
 pub type CachedCompNfeSummary = Option<(Vec<String>, Vec<String>, Option<f64>)>;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct CteComponents {
     /// Mapeia cada chave de CT-e participante para o índice de sua componente (`0..components.len()`).
     pub cte_to_comp: HashMap<String, usize>,

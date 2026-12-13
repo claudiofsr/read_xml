@@ -514,9 +514,14 @@ impl Ide {
                 if let Some(k) = Some(raw.as_str()).get_key()
                     && k.len() == 44
                 {
-                    match &k[20..22] {
-                        "57" | "64" | "67" => ctes.push(k),
-                        _ => nfes.push(k),
+                    match crate::ModeloDoc::from_chave(&k) {
+                        Some(
+                            crate::ModeloDoc::Cte57
+                            | crate::ModeloDoc::Gtve64
+                            | crate::ModeloDoc::CteOs67,
+                        ) => ctes.push(k),
+                        Some(crate::ModeloDoc::Nfe55 | crate::ModeloDoc::Nfce65) => nfes.push(k),
+                        _ => {}
                     }
                 }
             }

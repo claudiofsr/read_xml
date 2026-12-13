@@ -17,21 +17,6 @@ use crate::{ExcelFormatter, ExcelMemoryMode, XmlParserError, XmlParserResult};
 
 const MAX_NUMBER_OF_ROWS: usize = 1_000_000;
 
-/// Atalho para correspondência de tipos genéricos em tempo de execução via downcast.
-macro_rules! match_cast {
-    ($any:ident { $( $bind:ident as $patt:ty => $body:block , )+ }) => {{
-        let downcast = || {
-            $(
-            if let Some($bind) = $any.downcast_ref::<$patt>() {
-                return $body;
-            }
-            )+
-            None
-        };
-        downcast()
-    }};
-}
-
 /// Extensão para obter os metadados de serialização de cabeçalhos das estruturas.
 pub trait InfoExtension {
     fn get_headers<'de>() -> &'static [&'static str]
@@ -443,94 +428,75 @@ pub fn get_length_of_column_values<'de, T>(line: &T, max_length: &mut HashMap<us
 where
     T: Serialize + Deserialize<'de> + InfoExtension + Iterable,
 {
-    line.iter()
-        .enumerate()
-        .for_each(|(index, (_field_name, field_value))| {
-            let field_value_len: usize = match_cast!(field_value {
-                // Tipos Inteiros (Cálculo via contagem de dígitos ilog10)
-                val as Option<u8> => {
-                    val.map(|v| count_u64_digits(v as u64))
-                },
-                val as Option<u16> => {
-                    val.map(|v| count_u64_digits(v as u64))
-                },
-                val as Option<u32> => {
-                    val.map(|v| count_u64_digits(v as u64))
-                },
-                val as Option<u64> => {
-                    val.map(count_u64_digits)
-                },
-                val as Option<usize> => {
-                    val.map(|v| count_u64_digits(v as u64))
-                },
-                val as usize => {
-                    Some(count_u64_digits(*val as u64))
-                },
-
-                // Ponto Flutuante (Cálculo da máscara monetária com separadores de milhar)
-                val as Option<f64> => {
-                    val.map(count_f64_formatted_len)
-                },
-
-                // Datas (Tamanho constante "DD/MM/YYYY" ou cálculo matemático)
-                val as Option<NaiveDate> => {
-                    val.map(count_date_len)
-                },
-
-                // Strings Primitivas e Opcionais (Medição de caracteres direta por referência)
-                val as Option<String> => {
-                    val.as_deref().map(|s| s.chars_count())
-                },
-                val as String => {
-                    Some(val.chars_count())
-                },
-
-                // Coleção de Strings (Calcula "[item1, item2]" sem criar String via join)
-                val as Vec<String> => {
-                    Some(count_vec_str_len(val))
-                },
-                val as Option<Vec<String>> => {
-                    val.as_deref().map(count_vec_str_len)
-                },
-                val as BTreeMap<String, BTreeSet<String>> => {
-                    Some(count_model_map_len(val))
-                },
-
-                // Booleanos
-                val as Option<bool> => {
-                    val.map(|_b| 5) // "Sim" / "Não" / "True" / "False"
-                },
-                // Colunas de DocsFiscais que podem consolidar itens (*DIVERSOS*)
-                val as Option<crate::Valor<u64>> => {
-                    val.map(|v| match v {
-                        crate::Valor::Unico(n) => count_u64_digits(n),
-                        crate::Valor::Diversos => 10,
-                    })
-                },
-                val as Option<crate::Valor<f64>> => {
-                    val.map(|v| match v {
-                        crate::Valor::Unico(n) => count_f64_formatted_len(n),
-                        crate::Valor::Diversos => 10,
-                    })
-                },
-                val as Option<crate::DataEmissao> => {
-                    val.map(|v| count_date_len(v.data))
-                },
-            })
-            // Fallback constante sem invocar format!
-            .unwrap_or(10);
-
-            // Atualiza a largura máxima usando a API de Entry do HashMap em O(1)
-            let length = max_length.entry(index).or_insert(0);
-            if field_value_len > *length {
-                *length = field_value_len;
-            }
-        });
+    for (index, (_field_name, field_value)) in line.iter().enumerate() {
+        let field_value_len = measure_field_len(field_value);
+        let length = max_length.entry(index).or_insert(0);
+        if field_value_len > *length {
+            *length = field_value_len;
+        }
+    }
 }
 
-// =============================================================================
-// FUNÇÕES AUXILIARES DE ALTA PERFORMANCE (ZERO-ALLOCATION)
-// =============================================================================
+fn measure_field_len(field_value: &dyn std::any::Any) -> usize {
+    if let Some(val) = field_value.downcast_ref::<Option<u8>>() {
+        return val.map_or(0, |v| count_u64_digits(v as u64));
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<u16>>() {
+        return val.map_or(0, |v| count_u64_digits(v as u64));
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<u32>>() {
+        return val.map_or(0, |v| count_u64_digits(v as u64));
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<u64>>() {
+        return val.map_or(0, count_u64_digits);
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<usize>>() {
+        return val.map_or(0, |v| count_u64_digits(v as u64));
+    }
+    if let Some(val) = field_value.downcast_ref::<usize>() {
+        return count_u64_digits(*val as u64);
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<f64>>() {
+        return val.map_or(0, count_f64_formatted_len);
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<NaiveDate>>() {
+        return val.map_or(0, count_date_len);
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<String>>() {
+        return val.as_deref().map_or(0, |s| s.chars_count());
+    }
+    if let Some(val) = field_value.downcast_ref::<String>() {
+        return val.chars_count();
+    }
+    if let Some(val) = field_value.downcast_ref::<Vec<String>>() {
+        return count_vec_str_len(val);
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<Vec<String>>>() {
+        return val.as_deref().map_or(0, count_vec_str_len);
+    }
+    if let Some(val) = field_value.downcast_ref::<BTreeMap<crate::ModeloDoc, BTreeSet<String>>>() {
+        return count_model_map_len(val);
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<bool>>() {
+        return val.map_or(0, |_| 5);
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<crate::Valor<u64>>>() {
+        return val.map_or(0, |v| match v {
+            crate::Valor::Unico(n) => count_u64_digits(n),
+            crate::Valor::Diversos => 10,
+        });
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<crate::Valor<f64>>>() {
+        return val.map_or(0, |v| match v {
+            crate::Valor::Unico(n) => count_f64_formatted_len(n),
+            crate::Valor::Diversos => 10,
+        });
+    }
+    if let Some(val) = field_value.downcast_ref::<Option<crate::DataEmissao>>() {
+        return val.map_or(0, |v| count_date_len(v.data));
+    }
+    10
+}
 
 /// Calcula a quantidade de dígitos de um número inteiro sem alocar memória.
 #[inline]
@@ -586,7 +552,7 @@ pub fn count_vec_str_len(vec: &[String]) -> usize {
 
 /// Calcula o comprimento da serialização de `referencias_por_modelo` sem depender de String final.
 #[inline]
-pub fn count_model_map_len(map: &BTreeMap<String, BTreeSet<String>>) -> usize {
+pub fn count_model_map_len(map: &BTreeMap<crate::ModeloDoc, BTreeSet<String>>) -> usize {
     if map.is_empty() {
         return 0;
     }
@@ -595,7 +561,7 @@ pub fn count_model_map_len(map: &BTreeMap<String, BTreeSet<String>>) -> usize {
         if idx > 0 {
             len += 2; // ", "
         }
-        len += 3 + modelo.chars_count(); // '(' + modelo + ": " + ')'
+        len += 3 + modelo.code().chars_count(); // '(' + modelo + ": " + ')'
         len += 1;
         for (k_idx, k) in chaves.iter().enumerate() {
             if k_idx > 0 {

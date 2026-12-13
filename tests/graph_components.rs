@@ -3,7 +3,8 @@
 
 use clap::Parser;
 use read_xml::{
-    Arguments, CteComponents, construir_grafo_cte_audit, count_nontrivial_audit_components,
+    Arguments, CteComponents, ModeloDoc, construir_grafo_cte_audit,
+    count_nontrivial_audit_components,
 };
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -275,8 +276,8 @@ fn construir_grafo_cte_audit_estratifica_modelos_55_65_57_64_67() {
     let g67 = &grafo[k_cteos_67];
     assert!(!g67.expected_ctes.contains(k_gtve_64));
     assert!(g67.expected_gtves_64.contains(k_gtve_64));
-    assert!(g57.referencias_por_modelo["55"].contains(k_nfe_55));
-    assert!(g57.referencias_por_modelo["65"].contains(k_nfce_65));
+    assert!(g57.referencias_por_modelo[&ModeloDoc::Nfe55].contains(k_nfe_55));
+    assert!(g57.referencias_por_modelo[&ModeloDoc::Nfce65].contains(k_nfce_65));
 }
 
 #[test]
@@ -302,9 +303,9 @@ fn referencias_estratificadas_capturam_modelos_58_62_66_99_01_07_22() {
     );
     let proc_cte: read_xml::cte::CteProc = quick_xml::de::from_str(&cte_xml).unwrap();
     let info_cte = proc_cte.get_info();
-    assert!(info_cte.referencias_por_modelo["01"].contains("1/1001"));
-    assert!(info_cte.referencias_por_modelo["07"].contains("2/7003"));
-    assert!(info_cte.referencias_por_modelo["22"].contains("9002"));
+    assert!(info_cte.referencias_por_modelo[&ModeloDoc::NotaFiscal01].contains("1/1001"));
+    assert!(info_cte.referencias_por_modelo[&ModeloDoc::ServicoTransporte07].contains("2/7003"));
+    assert!(info_cte.referencias_por_modelo[&ModeloDoc::Telecomunicacao22].contains("9002"));
 
     let k_nfe = "35260111111111000191550010000000091000000099";
     let nfe_xml = format!(
@@ -321,8 +322,8 @@ fn referencias_estratificadas_capturam_modelos_58_62_66_99_01_07_22() {
     );
     let proc_nfe: read_xml::nfe::NfeProc = quick_xml::de::from_str(&nfe_xml).unwrap();
     let info_nfe = &proc_nfe.get_infos()[0];
-    assert!(info_nfe.referencias_por_modelo["58"].contains(k_mdfe_58));
-    assert!(info_nfe.referencias_por_modelo["62"].contains(k_nfcom_62));
-    assert!(info_nfe.referencias_por_modelo["66"].contains(k_nf3e_66));
-    assert!(info_nfe.referencias_por_modelo["99"].contains(k_dce_99));
+    assert!(info_nfe.referencias_por_modelo[&ModeloDoc::Mdfe58].contains(k_mdfe_58));
+    assert!(info_nfe.referencias_por_modelo[&ModeloDoc::Nfcom62].contains(k_nfcom_62));
+    assert!(info_nfe.referencias_por_modelo[&ModeloDoc::Nf3e66].contains(k_nf3e_66));
+    assert!(info_nfe.referencias_por_modelo[&ModeloDoc::Dce99].contains(k_dce_99));
 }

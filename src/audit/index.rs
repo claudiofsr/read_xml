@@ -1,5 +1,6 @@
 //! Indexacao rapida de arquivos .zip e .xml soltos para auditoria.
 
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     fs::{self, File},
@@ -16,7 +17,7 @@ use crate::{
 
 const EVENT_MARKERS: [&str; 4] = ["CANCEL", "EVENTO", "_CANC", "INUT"];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DocKind {
     Nfe,
     Cte,
@@ -39,7 +40,7 @@ impl DocKind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum XmlSource {
     LooseFile(PathBuf),
     ZipEntry {
@@ -48,7 +49,7 @@ pub enum XmlSource {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocEntry {
     pub kind: DocKind,
     pub source: XmlSource,
@@ -130,22 +131,15 @@ pub fn normalize_key(value: &str) -> String {
 }
 
 pub fn valid_key(key: &str) -> bool {
-    if key.len() != 44 || !key.is_ascii() {
-        return false;
-    }
-    key[..6].bytes().all(|b| b.is_ascii_digit())
-        && key[6..20].bytes().all(|b| b.is_ascii_alphanumeric())
-        && key[20..22].bytes().all(|b| b.is_ascii_digit())
-        && key[22..].bytes().all(|b| b.is_ascii_digit())
+    crate::Chave::from_raw(key).is_some()
 }
 
 pub fn doc_kind_from_key(key: &str) -> Option<DocKind> {
-    if key.len() != 44 {
-        return None;
-    }
-    match &key[20..22] {
-        "55" | "65" => Some(DocKind::Nfe),
-        "57" | "64" | "67" => Some(DocKind::Cte),
+    match crate::Chave::from_raw(key)?.modelo() {
+        crate::ModeloDoc::Nfe55 | crate::ModeloDoc::Nfce65 => Some(DocKind::Nfe),
+        crate::ModeloDoc::Cte57 | crate::ModeloDoc::Gtve64 | crate::ModeloDoc::CteOs67 => {
+            Some(DocKind::Cte)
+        }
         _ => None,
     }
 }
@@ -160,26 +154,17 @@ pub fn extract_key_from_filename(name: &str) -> Option<(String, DocKind)> {
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or(name);
-    let bytes = file_name.as_bytes();
-    if bytes.len() < 44 {
-        return None;
-    }
-
-    for i in 0..=bytes.len() - 44 {
-        if i > 0 && bytes[i - 1].is_ascii_alphanumeric() {
-            continue;
+    let mut found = None;
+    crate::visitar_chaves(file_name, |chave| {
+        let s = chave.as_str();
+        if let Some(kind) = doc_kind_from_key(s) {
+            found = Some((s.to_string(), kind));
+            std::ops::ControlFlow::Break(())
+        } else {
+            std::ops::ControlFlow::Continue(())
         }
-        if i + 44 < bytes.len() && bytes[i + 44].is_ascii_alphanumeric() {
-            continue;
-        }
-        let slice = &file_name[i..i + 44];
-        if valid_key(slice)
-            && let Some(kind) = doc_kind_from_key(slice)
-        {
-            return Some((slice.to_ascii_uppercase(), kind));
-        }
-    }
-    None
+    });
+    found
 }
 
 fn is_ext_ignore_case(path: &Path, ext: &str) -> bool {
