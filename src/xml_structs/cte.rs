@@ -514,6 +514,7 @@ impl crate::SanitizeText for InfoCte {
             &mut self.obs_gerais,
         ] {
             campo.sanitize(collapse_spaces, clean_escapes);
+            campo.take_if(|s| s.is_empty());
         }
         for lista in [
             &mut self.remetente_nfes,
@@ -549,11 +550,11 @@ impl InfoCte {
         self.cte.is_some() && self.cancelado.is_some()
     }
 
-    /// Recupera a identificação base de um participante (raiz `XX.XXX.XXX` do CNPJ ou CPF formatado).
+    /// Recupera a identificação base de um participante (CNPJ base `XX.XXX.XXX` ou CPF formatado).
     fn get_base_doc(cnpj: &Option<String>, cpf: &Option<String>) -> Option<String> {
         cnpj.as_deref()
             .and_then(crate::Cnpj::new)
-            .map(|c| c.raiz_formatada())
+            .map(|c| c.base_formatada())
             .or_else(|| cnpj.get_first(10))
             .or_else(|| {
                 cpf.as_deref()

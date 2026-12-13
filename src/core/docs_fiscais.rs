@@ -29,6 +29,14 @@ pub trait KeysExtension {
     fn get_chaves(&self) -> BTreeSet<String>;
 }
 
+struct CteCorrelationBuckets<'a> {
+    comps: &'a CteComponents,
+    comp_nfes: &'a [HashSet<String>],
+    solo_nfes: &'a HashMap<String, HashSet<String>>,
+    comp_nfces: &'a [HashSet<String>],
+    solo_nfces: &'a HashMap<String, HashSet<String>>,
+}
+
 /// Repositório de documentos fiscais eletrônicos apurados durante a execução.
 #[derive(Debug, Default)]
 pub struct ColecaoFiscal {
@@ -481,16 +489,14 @@ impl ColecaoFiscal {
                     .as_ref()
                     .map(|nfe| KeyDoc::new(nfe, info.is_valid()))
             });
-            Self::apply_nfes_to_ctes(
-                &mut self.ctes,
-                &comps,
-                &comp_nfes,
-                &solo_nfes,
-                &comp_nfces,
-                &solo_nfces,
-                &nfe_info,
-                arguments,
-            );
+            let buckets = CteCorrelationBuckets {
+                comps: &comps,
+                comp_nfes: &comp_nfes,
+                solo_nfes: &solo_nfes,
+                comp_nfces: &comp_nfces,
+                solo_nfces: &solo_nfces,
+            };
+            Self::apply_nfes_to_ctes(&mut self.ctes, &buckets, &nfe_info, arguments);
         }
         {
             let cte_info = Self::groupby_info_ref(&self.ctes, |info| {
@@ -510,19 +516,15 @@ impl ColecaoFiscal {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn apply_nfes_to_ctes<T: Borrow<InfoNfe> + Sync>(
         ctes: &mut [InfoCte],
-        comps: &CteComponents,
-        comp_nfes: &[HashSet<String>],
-        solo_nfes: &HashMap<String, HashSet<String>>,
-        comp_nfces: &[HashSet<String>],
-        solo_nfces: &HashMap<String, HashSet<String>>,
+        buckets: &CteCorrelationBuckets<'_>,
         nfe_info: &BTreeMap<KeyDoc, Vec<T>>,
         arguments: &Arguments,
     ) {
         let need_item_aggregations = !arguments.receita || arguments.exibir_correlacoes;
-        let comp_cached: Vec<CachedCompNfeSummary> = comp_nfes
+        let comp_cached: Vec<CachedCompNfeSummary> = buckets
+            .comp_nfes
             .par_iter()
             .map(|nfes| {
                 if nfes.is_empty() {
@@ -542,20 +544,24 @@ impl ColecaoFiscal {
         ctes.par_iter_mut()
             .filter(|info| info.is_valid())
             .for_each(|info| {
-                if let Some(&comp_id) = info.cte.as_ref().and_then(|cte| comps.cte_to_comp.get(cte))
+                if let Some(&comp_id) = info
+                    .cte
+                    .as_ref()
+                    .and_then(|cte| buckets.comps.cte_to_comp.get(cte))
                 {
-                    info.merge_related_ctes(&comps.components[comp_id]);
+                    info.merge_related_ctes(&buckets.comps.components[comp_id]);
 
                     if let Some((nfes_sorted, ncm_desc, total_val)) = &comp_cached[comp_id] {
                         info.nfes = nfes_sorted.clone();
                         info.ncm_descricao = ncm_desc.clone();
                         info.valor_total_nfes = *total_val;
                     }
-                    if !comp_nfces[comp_id].is_empty() {
-                        info.nfces_65 = comp_nfces[comp_id].to_vec_sorted();
+                    if !buckets.comp_nfces[comp_id].is_empty() {
+                        info.nfces_65 = buckets.comp_nfces[comp_id].to_vec_sorted();
                     }
                 } else {
-                    if let Some(nfes) = info.cte.as_ref().and_then(|cte| solo_nfes.get(cte)) {
+                    if let Some(nfes) = info.cte.as_ref().and_then(|cte| buckets.solo_nfes.get(cte))
+                    {
                         info.nfes = nfes.to_vec_sorted();
                         if need_item_aggregations {
                             info.ncm_descricao =
@@ -563,7 +569,11 @@ impl ColecaoFiscal {
                             info.valor_total_nfes = get_total_value_nfes(nfes, nfe_info);
                         }
                     }
-                    if let Some(nfces) = info.cte.as_ref().and_then(|cte| solo_nfces.get(cte)) {
+                    if let Some(nfces) = info
+                        .cte
+                        .as_ref()
+                        .and_then(|cte| buckets.solo_nfces.get(cte))
+                    {
                         info.nfces_65 = nfces.to_vec_sorted();
                     }
                 }

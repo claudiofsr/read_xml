@@ -379,6 +379,7 @@ impl crate::SanitizeText for InfoNfe {
             &mut self.info_adic_fisco,
         ] {
             campo.sanitize(collapse_spaces, clean_escapes);
+            campo.take_if(|s| s.is_empty());
         }
         for lista in [
             &mut self.ctes,
@@ -636,7 +637,13 @@ impl NfeProc {
 
     /// Retorna uma coleção de estruturas `InfoNfe` unificadas a partir dos itens do XML da NF-e.
     pub fn get_infos(&self) -> Vec<InfoNfe> {
-        let mut infos = self.nfe.get_infos(self.get_nfe(), self.get_versao());
+        let versao = self.get_versao().or_else(|| {
+            self.nfe
+                .inf_nfe
+                .as_ref()
+                .and_then(|inf| inf.versao.get_not_empty())
+        });
+        let mut infos = self.nfe.get_infos(self.get_nfe(), versao);
         if self
             .prot_nfe
             .inf_prot

@@ -86,11 +86,7 @@ pub fn normalize_label(value: &str) -> String {
 
 pub fn limpa(value: Option<&str>) -> &str {
     let trimmed = value.unwrap_or_default().trim();
-    if matches!(trimmed, "" | "<N/D>" | "N/D") {
-        ""
-    } else {
-        trimmed
-    }
+    if trimmed.is_empty() { "" } else { trimmed }
 }
 
 pub fn limpa_chave(value: Option<&str>) -> &str {
@@ -98,11 +94,7 @@ pub fn limpa_chave(value: Option<&str>) -> &str {
         .unwrap_or_default()
         .trim()
         .trim_matches(|ch| ch == '\'' || ch == '"');
-    if matches!(trimmed, "" | "<N/D>" | "N/D") {
-        ""
-    } else {
-        trimmed
-    }
+    if trimmed.is_empty() { "" } else { trimmed }
 }
 
 pub fn read_csv(path: &Path) -> XmlParserResult<CsvData> {
@@ -176,7 +168,7 @@ pub fn group_rows_by_key(csv: &CsvData) -> XmlParserResult<HashMap<String, Vec<u
 fn parse_num(value: &str) -> Option<f64> {
     let s = value.trim();
     if s.is_empty() {
-        return Some(0.0);
+        return None;
     }
     let normalized = if s.contains(',') {
         s.replace('.', "").replace(',', ".")
@@ -365,6 +357,13 @@ pub fn compare_value(
             }
         },
         CompareKind::Num | CompareKind::Aliq => {
+            if xml_val.trim().is_empty() {
+                return if csv_val.trim().is_empty() {
+                    Verdict::Match
+                } else {
+                    Verdict::Divergent
+                };
+            }
             let (Some(nx), Some(nc)) = (parse_num(xml_val), parse_num(csv_val)) else {
                 return Verdict::Divergent;
             };
@@ -387,7 +386,6 @@ struct XmlFieldVal<'a> {
     raw: Option<&'a str>,
     disp: &'a str,
     state: TagState,
-    strict_zero_check: bool,
 }
 
 impl<'a> XmlFieldVal<'a> {
@@ -400,7 +398,6 @@ impl<'a> XmlFieldVal<'a> {
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
         }
     }
 
@@ -409,7 +406,6 @@ impl<'a> XmlFieldVal<'a> {
             raw: Some(val),
             disp: val,
             state: TagState::ExplicitValue,
-            strict_zero_check: false,
         }
     }
 }
@@ -438,17 +434,17 @@ fn emit_line(
         return false;
     };
 
-    let verdict = if xml.strict_zero_check && matches!(kind, CompareKind::Num | CompareKind::Aliq) {
+    let verdict = if matches!(kind, CompareKind::Num | CompareKind::Aliq) {
         match xml.state {
             TagState::Absent | TagState::PresentEmpty => {
-                if c.is_empty() {
+                if c.trim().is_empty() {
                     Verdict::Match
                 } else {
                     Verdict::Divergent
                 }
             }
             TagState::ExplicitValue => {
-                if c.is_empty() {
+                if c.trim().is_empty() {
                     Verdict::Divergent
                 } else {
                     compare_value(kind, xml.raw.unwrap_or_default(), c, options)
@@ -1546,7 +1542,6 @@ pub fn auditar_nfe(
                             raw: raw.as_deref(),
                             disp: &disp,
                             state,
-                            strict_zero_check: !options.aceitar_zero_ausente,
                         },
                         csv_cell,
                         options,
@@ -1676,7 +1671,6 @@ struct CteFieldSpec<'a> {
     raw: Option<&'a str>,
     disp: &'a str,
     state: TagState,
-    strict_zero_check: bool,
     cols: &'a [&'a [&'a str]],
     block: &'static str,
 }
@@ -1809,7 +1803,6 @@ pub fn auditar_cte(
     let (bc_raw, bc_disp, bc_st) = fmt_opt_f64_state(info.v_bc_icms, st_cte("ICMS_vBC"));
     let (aliq_raw, aliq_disp, aliq_st) = fmt_opt_f64_state(info.aliq_icms, st_cte("ICMS_pICMS"));
     let (vicms_raw, vicms_disp, vicms_st) = fmt_opt_f64_state(info.v_icms, st_cte("ICMS_vICMS"));
-    let strict_num = !options.aceitar_zero_ausente;
 
     let fields = [
         CteFieldSpec {
@@ -1822,7 +1815,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[
                 &["numero da nota"],
                 &["nº do documento fiscal"],
@@ -1840,7 +1832,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[&["dia da emissao"], &["data de emissao"]],
             block: "ide",
         },
@@ -1854,7 +1845,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[&["cnpj do contribuinte"], &["cnpj do emitente"]],
             block: "emit",
         },
@@ -1868,7 +1858,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[&["destinatario do ct-e: cnpj"], &["cnpj do destinatario"]],
             block: "dest",
         },
@@ -1882,7 +1871,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[&["uf do inicio"], &["uf de inicio"]],
             block: "ide",
         },
@@ -1896,7 +1884,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[&["municipio do inicio"], &["municipio de inicio"]],
             block: "ide",
         },
@@ -1910,7 +1897,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[&["uf do termino"], &["uf de termino"]],
             block: "ide",
         },
@@ -1924,7 +1910,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[&["municipio do termino"], &["municipio de termino"]],
             block: "ide",
         },
@@ -1938,7 +1923,6 @@ pub fn auditar_cte(
             } else {
                 TagState::Absent
             },
-            strict_zero_check: false,
             cols: &[&["codigo cfop"], &["cfop"]],
             block: "ide",
         },
@@ -1948,7 +1932,6 @@ pub fn auditar_cte(
             raw: vtot_raw.as_deref(),
             disp: &vtot_disp,
             state: vtot_st,
-            strict_zero_check: strict_num,
             cols: &[&["valor total"]],
             block: "vPrest",
         },
@@ -1958,7 +1941,6 @@ pub fn auditar_cte(
             raw: bc_raw.as_deref(),
             disp: &bc_disp,
             state: bc_st,
-            strict_zero_check: strict_num,
             cols: &[&["icms: base de calculo"], &["base de calculo do icms"]],
             block: "imp",
         },
@@ -1968,7 +1950,6 @@ pub fn auditar_cte(
             raw: aliq_raw.as_deref(),
             disp: &aliq_disp,
             state: aliq_st,
-            strict_zero_check: strict_num,
             cols: &[&["icms: aliquota"], &["aliquota de icms"]],
             block: "imp",
         },
@@ -1978,7 +1959,6 @@ pub fn auditar_cte(
             raw: vicms_raw.as_deref(),
             disp: &vicms_disp,
             state: vicms_st,
-            strict_zero_check: strict_num,
             cols: &[&["icms: valor do tributo"], &["valor de icms"]],
             block: "imp",
         },
@@ -1993,7 +1973,6 @@ pub fn auditar_cte(
                 raw: f.raw,
                 disp: f.disp,
                 state: f.state,
-                strict_zero_check: f.strict_zero_check,
             },
             CsvCell {
                 value: col_idx.map(|ci| limpa(row.get(ci))),
@@ -2443,5 +2422,19 @@ mod tests {
         let (_, disp_zero, st_zero) = fmt_opt_f64_state(Some(0.0), TagState::ExplicitValue);
         assert_eq!(disp_zero, "0.00");
         assert_eq!(st_zero, TagState::ExplicitValue);
+
+        let opts = AuditOptions::default();
+        assert_eq!(
+            compare_value(CompareKind::Num, "0.00", "", &opts),
+            Verdict::Divergent
+        );
+        assert_eq!(
+            compare_value(CompareKind::Num, "", "", &opts),
+            Verdict::Match
+        );
+        assert_eq!(
+            compare_value(CompareKind::Num, "", "0.00", &opts),
+            Verdict::Divergent
+        );
     }
 }

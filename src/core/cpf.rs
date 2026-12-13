@@ -22,6 +22,9 @@ impl Cpf {
     /// Normaliza separadores e caixa alta para CPF de 11 caracteres (`9` alfanuméricos + `2` dígitos),
     /// preservando dados existentes no XML sem exigir DV matematicamente válido.
     pub fn new(valor: &str) -> Option<Self> {
+        if valor.trim().is_empty() {
+            return None;
+        }
         let mut buf = [0u8; CPF_LEN];
         let mut len = 0usize;
 
@@ -104,6 +107,9 @@ pub fn calcular_dv_cpf(base: &[u8]) -> u8 {
 /// Formata 11 caracteres alfanuméricos como `XXX.XXX.XXX-XX`; preserva qualquer outro valor.
 pub fn formatar_cpf(valor: &str) -> String {
     let trimmed = valor.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
     let mut buf = [0u8; CPF_LEN];
     let mut len = 0usize;
 

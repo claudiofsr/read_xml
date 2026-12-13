@@ -981,14 +981,15 @@ fn build_nfe_observacoes(fisco: Option<&str>, contribuinte: Option<&str>) -> Opt
 // Funções auxiliares.
 
 fn nao_vazio(texto: &str) -> Option<String> {
-    (!texto.is_empty()).then(|| texto.to_string())
+    let trimmed = texto.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
-/// Texto do XML sem quebras de linha; vazio é ausente.
+/// Texto do XML sem quebras de linha; vazio é ausente (`None`).
 fn texto_opt(texto: Option<&str>) -> Option<String> {
     texto
         .map(crate::strip_line_breaks)
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.trim().is_empty())
 }
 
 fn primeiro_texto(candidatos: [&Option<String>; 2]) -> Option<String> {

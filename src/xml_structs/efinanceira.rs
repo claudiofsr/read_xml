@@ -193,6 +193,7 @@ impl crate::SanitizeText for InfoEFinanceira {
             &mut self.pais_reportado,
         ] {
             campo.sanitize(collapse_spaces, clean_escapes);
+            campo.take_if(|s| s.is_empty());
         }
     }
 }

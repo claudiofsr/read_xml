@@ -86,7 +86,7 @@ cargo install --path=.
 
 ### 2. Auditoria Nativa (`read-xml audit`)
 
-Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou soltos), validando todos os campos fiscais, cálculo `VB01-10`, CSTs RFB, os 3 estados do Mandamento 02 (`∅`, `∅ (tag vazia)`, `0.00`), entidades XML (`&amp;`, `&lt;`, etc.) e o grafo DSU de correlações transitivas de CT-e (compatível com CSVs do `read-xml` e CSVs legados com `<N/D>`). Os modos `--mostrar-xml`, `--mostrar-xml-completo` e `--inspecionar-xml` exibem o XML **indentado** com 2 espaços por nível preservando declaração, namespaces, atributos e entidades.
+Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou soltos), validando todos os campos fiscais, cálculo `VB01-10`, CSTs RFB, os 3 estados do Mandamento 02 (`∅`, `∅ (tag vazia)`, `0.00`), entidades XML (`&amp;`, `&lt;`, etc.) e o grafo DSU de correlações transitivas de CT-e (exigindo fidelidade estrita: ausência no XML corresponde a célula vazia no CSV, nunca `0.0` ou `<N/D>`). Os modos `--mostrar-xml`, `--mostrar-xml-completo` e `--inspecionar-xml` exibem o XML **indentado** com 2 espaços por nível preservando declaração, namespaces, atributos e entidades.
 
 | Opção / Subcomando | Descrição |
 | :--- | :--- |
@@ -150,7 +150,7 @@ read_xml/
     │   ├── dsu.rs                    # Grafo DSU independente por modelo (for_each_xml + Mutex)
     │   └── compare.rs                # Comparação estrita (Mandamento 02), CSTs e dump XML indentado
     ├── cli/                          # Argumentos (clap), barras de progresso e nós
-    ├── core/                         # Domínio fiscal (`Chave`, `ModeloDoc`, DSU, eventos, amostragem)
+    ├── core/                         # Domínio fiscal (`Chave`, `Cnpj`, `Cpf`, `ModeloDoc`, DSU, eventos, amostragem)
     ├── pipeline/                     # Motores in-memory e out-of-core (zstd + postcard + k-way merge)
     ├── export/                       # Exportadores CSV/XLSX, layout 56 colunas e tabelas oficiais
     ├── utils/                        # Encodings, sanitização, CNPJ/CPF alfanumérico e regex

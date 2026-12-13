@@ -22,6 +22,9 @@ impl Cnpj {
     /// Normaliza separadores e caixa alta para CNPJ estruturalmente válido (`12` alfanuméricos + `2` dígitos),
     /// preservando inclusive documentos de teste ou históricos sem exigir DV matematicamente válido.
     pub fn new(valor: &str) -> Option<Self> {
+        if valor.trim().is_empty() {
+            return None;
+        }
         let mut buf = [0u8; CNPJ_LEN];
         let mut len = 0usize;
 
@@ -67,15 +70,15 @@ impl Cnpj {
         std::str::from_utf8(&self.0).unwrap_or_default()
     }
 
-    /// Raiz (8 primeiros caracteres: `XXXXXXXX`).
+    /// CNPJ base (8 primeiros caracteres: `XXXXXXXX`).
     #[inline]
-    pub fn raiz(&self) -> &str {
+    pub fn base(&self) -> &str {
         &self.as_str()[..8]
     }
 
-    /// Raiz formatada (`XX.XXX.XXX`).
+    /// CNPJ base formatado (`XX.XXX.XXX`).
     #[inline]
-    pub fn raiz_formatada(&self) -> String {
+    pub fn base_formatada(&self) -> String {
         let s = self.as_str();
         format!("{}.{}.{}", &s[..2], &s[2..5], &s[5..8])
     }
@@ -131,6 +134,9 @@ pub fn calcular_dv_cnpj(base: &[u8]) -> u8 {
 /// Formata 14 caracteres alfanuméricos como `AA.AAA.AAA/AAAA-DD`; preserva qualquer outro valor.
 pub fn formatar_cnpj(valor: &str) -> String {
     let trimmed = valor.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
     let mut buf = [0u8; CNPJ_LEN];
     let mut len = 0usize;
 
@@ -228,8 +234,8 @@ mod tests_cnpj {
     fn cnpj_numerico_e_alfanumerico_valido() {
         let num = Cnpj::parse_valido("11.222.333/0001-81").unwrap();
         assert_eq!(num.as_str(), "11222333000181");
-        assert_eq!(num.raiz(), "11222333");
-        assert_eq!(num.raiz_formatada(), "11.222.333");
+        assert_eq!(num.base(), "11222333");
+        assert_eq!(num.base_formatada(), "11.222.333");
         assert_eq!(num.ordem(), "0001");
         assert_eq!(num.dv(), "81");
         assert_eq!(num.formatado(), "11.222.333/0001-81");
@@ -237,7 +243,7 @@ mod tests_cnpj {
         let alnum = Cnpj::parse_valido("12.abc.345/0001-88").unwrap();
         assert_eq!(alnum.as_str(), "12ABC345000188");
         assert_eq!(alnum.formatado(), "12.ABC.345/0001-88");
-        assert_eq!(alnum.raiz_formatada(), "12.ABC.345");
+        assert_eq!(alnum.base_formatada(), "12.ABC.345");
     }
 
     #[test]
@@ -248,7 +254,6 @@ mod tests_cnpj {
         assert!(Cnpj::new("123").is_none());
         assert!(Cnpj::new("12.ABC.345/0001-DE").is_none());
 
-        // Preserva formatacao em textos atipicos sem apagar informacao do XML
         assert_eq!(formatar_cnpj("12abc3450001de"), "12.ABC.345/0001-DE");
         assert_eq!(formatar_cnpj("123"), "123");
     }
