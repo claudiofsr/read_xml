@@ -107,7 +107,6 @@ Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou so
 | `--primeiro-divergente` | Exibe apenas o primeiro documento XML divergente encontrado e interrompe |
 | `--salvar-divergencias <ARQ>` | Grava as chaves divergentes em arquivo texto (uma por linha, sem aspas) |
 | `--resumo-colunas` | Exibe ranking das colunas com maior número de divergências |
-| `--aceitar-zero-ausente` | Aceita `0.0` no CSV para campos ausentes no XML (compatibilidade ContÁgil legado) |
 | `--collapse-spaces` / `--strict-spaces` | Controla tolerância a múltiplos espaços consecutivos |
 | `-q, --quiet` / `--fail-fast` | Saída compacta / interrompe na primeira divergência |
 
