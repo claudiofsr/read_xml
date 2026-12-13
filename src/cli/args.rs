@@ -484,10 +484,6 @@ pub struct AuditOptions {
     #[arg(long = "resumo-colunas", global = true)]
     pub resumo_colunas: bool,
 
-    /// Aceita `0.0` no CSV para campos numéricos ausentes no XML (CSVs legados ContÁgil).
-    #[arg(long = "aceitar-zero-ausente", global = true)]
-    pub aceitar_zero_ausente: bool,
-
     /// Modo silencioso: exibe apenas divergências resumidas e o balanço final.
     #[arg(short = 'q', long = "quiet", global = true)]
     pub quiet: bool,
