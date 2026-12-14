@@ -102,9 +102,10 @@ pub fn read_csv(path: &Path) -> XmlParserResult<CsvData> {
         source,
         path: path.to_path_buf(),
     })?;
-    let text = match std::str::from_utf8(&bytes) {
-        Ok(text) => text.trim_start_matches('\u{feff}').to_owned(),
-        Err(_) => WINDOWS_1252.decode(&bytes).0.into_owned(),
+    let raw = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    let text: std::borrow::Cow<'_, str> = match std::str::from_utf8(raw) {
+        Ok(s) => std::borrow::Cow::Borrowed(s),
+        Err(_) => WINDOWS_1252.decode(raw).0,
     };
     let first_line = text
         .lines()
@@ -305,9 +306,7 @@ pub fn compare_value(
             if xml_val == csv_val {
                 return Verdict::Match;
             }
-            let xc = xml_val.split_whitespace().collect::<Vec<_>>().join(" ");
-            let cc = csv_val.split_whitespace().collect::<Vec<_>>().join(" ");
-            if xc == cc {
+            if xml_val.split_whitespace().eq(csv_val.split_whitespace()) {
                 if options.strict_spaces {
                     Verdict::Divergent
                 } else if options.collapse_spaces {
@@ -2434,6 +2433,18 @@ mod tests {
         );
         assert_eq!(
             compare_value(CompareKind::Num, "", "0.00", &opts),
+            Verdict::Divergent
+        );
+        assert_eq!(
+            compare_value(CompareKind::Num, "0", "0.00", &opts),
+            Verdict::Match
+        );
+        assert_eq!(
+            compare_value(CompareKind::Num, "0.0", "0.00", &opts),
+            Verdict::Match
+        );
+        assert_eq!(
+            compare_value(CompareKind::Num, "0.00", "   ", &opts),
             Verdict::Divergent
         );
     }

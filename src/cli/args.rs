@@ -73,10 +73,10 @@ pub struct Arguments {
     #[arg(short, long, default_value_t = false, action = ArgAction::SetTrue)]
     pub avoid: bool,
 
-    /// Free intermediate buffers early and limit peak RAM usage
+    /// Out-of-core execution on disk for large/giant batches (50 GB+ ZIPs, millions of XMLs)
     ///
-    /// Parses XML files in bounded batches, releases intermediate buffers early,
-    /// exports datasets sequentially, and forces Excel constant-memory mode.
+    /// Uses 64 compressed shards (postcard + zstd) in the current directory and K-way
+    /// external merge sort, keeping peak RAM bounded and forcing Excel constant-memory mode.
     #[arg(short('b'), long("buffer"), default_value_t = false)]
     pub buffer: bool,
 
@@ -133,7 +133,7 @@ pub struct Arguments {
     #[arg(long, default_value_t = false)]
     pub exibir_correlacoes: bool,
 
-    /// Filter fiscal documents by 44-character access keys listed in a text file
+    /// Filter fiscal documents by 44-character access keys (numeric or alphanumeric) listed in a text file
     ///
     /// One key per line; blank lines and `#` comments are ignored.
     /// NF-e items are kept when their key is listed; CT-e documents are kept when
@@ -234,11 +234,13 @@ pub struct Arguments {
     /// Numeric columns are emitted as native types: integers (CRT, note/item number,
     /// CFOP, DI), floats (tax bases, rates, amounts) and dates (DD/MM/YYYY in CSV,
     /// real Excel dates in XLSX). NCM stays textual to preserve leading zeros.
-    /// empty cells and `*DIVERSOS*` are preserved as text where applicable.
+    /// Absent/blank XML values remain empty cells (never `<N/D>` or `0.0`); explicit `0.00` is preserved.
     ///
-    /// Example:
+    /// Examples:
     ///
     /// read-xml -catr
+    ///
+    /// read-xml -catrb --collapse-spaces
     #[arg(short('r'), long("receita"), default_value_t = false)]
     pub receita: bool,
 
@@ -330,7 +332,7 @@ Exemplos de uso (dados ficticios):
   # Inspecionar o XML original completo de uma chave sem precisar de CSV:
   read-xml audit -k 35260111111111000191550010000001231000000123 -x pasta_xmls/ --inspecionar-xml
 
-  # Auditar exibindo todas as tags XML originais no terminal:
+  # Auditar exibindo todas as tags XML originais indentadas no terminal:
   read-xml audit -k 35260111111111000191550010000001231000000123 -c pasta_csvs/ -x pasta_xmls/ --mostrar-xml-completo
 
   # Amostra deterministica (ex.: 200 NF-es com >= 20 itens, exibindo apenas o 1o divergente):

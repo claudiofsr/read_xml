@@ -29,8 +29,8 @@ use crate::{
     SampleConfig, SanitizeSliceExt, SanitizeText, UniqueIdentification, XmlParserResult,
     adicionar_eventos_cte, adicionar_eventos_nfe, aplicar_nomes_canonicos, cmp_info_cte,
     cmp_info_efin, cmp_info_nfe, consolidate_ncm_items, consolidate_payer_items,
-    convert_cte_to_receita, convert_nfe_chunk_to_receita, for_each_xml,
-    get_xml_serialized_from_bytes, partition_sources_with_xml,
+    convert_cte_to_receita, convert_nfe_chunk_to_receita, for_each_xml_input, get_xml_serialized,
+    partition_sources_with_xml,
     pipeline::{
         ExecutionCounts, GeneratedFileSummary,
         memory::process_and_export_docs,
@@ -205,12 +205,12 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
         static LOCAL_WB: RefCell<Option<WorkerBuffers>> = const { RefCell::new(None) };
     }
 
-    for_each_xml(
+    for_each_xml_input(
         &active_zips,
         Some(&multi_progressbar.show_parse),
-        |label, bytes| {
+        |label, input| {
             let idx = xml_counter.fetch_add(1, Ordering::Relaxed) + 1;
-            let Some(info) = get_xml_serialized_from_bytes(label, bytes, arguments) else {
+            let Some(info) = get_xml_serialized(label, input, arguments) else {
                 return;
             };
             if arguments.verbose {
@@ -625,12 +625,12 @@ fn run_sampled_out_of_core(
         static LOCAL_SAMPLED_STATE: RefCell<Option<SampleWorkerState>> = const { RefCell::new(None) };
     }
 
-    for_each_xml(
+    for_each_xml_input(
         &active_zips,
         Some(&multi_progressbar.show_parse),
-        |label, bytes| {
+        |label, input| {
             let idx = xml_counter.fetch_add(1, Ordering::Relaxed) + 1;
-            let Some(info) = get_xml_serialized_from_bytes(label, bytes, arguments) else {
+            let Some(info) = get_xml_serialized(label, input, arguments) else {
                 return;
             };
             if arguments.verbose {
@@ -1056,116 +1056,54 @@ fn resolve_compact_graph(
     let mut nfe_ctes_os_67: HashMap<&str, BTreeSet<&str>> = HashMap::new();
 
     for (comp_id, nfes) in comp_nfes.iter().enumerate() {
-        if nfes.is_empty() {
-            continue;
-        }
-        let members = &comps.components[comp_id];
-        match members
-            .first()
-            .and_then(|m| crate::ModeloDoc::from_chave(m))
-        {
-            Some(crate::ModeloDoc::Cte57) => {
-                for nfe in nfes {
-                    nfe_ctes
-                        .entry(nfe.as_str())
-                        .or_default()
-                        .extend(members.iter().map(String::as_str));
-                }
-            }
-            Some(crate::ModeloDoc::Gtve64) => {
-                for nfe in nfes {
-                    nfe_gtves_64
-                        .entry(nfe.as_str())
-                        .or_default()
-                        .extend(members.iter().map(String::as_str));
-                }
-            }
-            Some(crate::ModeloDoc::CteOs67) => {
-                for nfe in nfes {
-                    nfe_ctes_os_67
-                        .entry(nfe.as_str())
-                        .or_default()
-                        .extend(members.iter().map(String::as_str));
-                }
-            }
-            _ => {}
+        if !nfes.is_empty() {
+            let members = &comps.components[comp_id];
+            route_cte_members_to_nfes(
+                members
+                    .first()
+                    .and_then(|m| crate::ModeloDoc::from_chave(m)),
+                members.iter().map(String::as_str),
+                nfes.iter().map(String::as_str),
+                &mut nfe_ctes,
+                &mut nfe_gtves_64,
+                &mut nfe_ctes_os_67,
+            );
         }
     }
     for (&cte, nfes_set) in &solo_nfes {
-        match crate::ModeloDoc::from_chave(cte) {
-            Some(crate::ModeloDoc::Cte57) => {
-                for nfe in nfes_set {
-                    nfe_ctes.entry(nfe.as_str()).or_default().push(cte);
-                }
-            }
-            Some(crate::ModeloDoc::Gtve64) => {
-                for nfe in nfes_set {
-                    nfe_gtves_64.entry(nfe.as_str()).or_default().insert(cte);
-                }
-            }
-            Some(crate::ModeloDoc::CteOs67) => {
-                for nfe in nfes_set {
-                    nfe_ctes_os_67.entry(nfe.as_str()).or_default().insert(cte);
-                }
-            }
-            _ => {}
-        }
+        route_cte_members_to_nfes(
+            crate::ModeloDoc::from_chave(cte),
+            std::iter::once(cte),
+            nfes_set.iter().map(String::as_str),
+            &mut nfe_ctes,
+            &mut nfe_gtves_64,
+            &mut nfe_ctes_os_67,
+        );
     }
     for (comp_id, nfces) in comp_nfces.iter().enumerate() {
-        if nfces.is_empty() {
-            continue;
-        }
-        let members = &comps.components[comp_id];
-        match members
-            .first()
-            .and_then(|m| crate::ModeloDoc::from_chave(m))
-        {
-            Some(crate::ModeloDoc::Cte57) => {
-                for nfce in nfces {
-                    nfe_ctes
-                        .entry(nfce.as_str())
-                        .or_default()
-                        .extend(members.iter().map(String::as_str));
-                }
-            }
-            Some(crate::ModeloDoc::Gtve64) => {
-                for nfce in nfces {
-                    nfe_gtves_64
-                        .entry(nfce.as_str())
-                        .or_default()
-                        .extend(members.iter().map(String::as_str));
-                }
-            }
-            Some(crate::ModeloDoc::CteOs67) => {
-                for nfce in nfces {
-                    nfe_ctes_os_67
-                        .entry(nfce.as_str())
-                        .or_default()
-                        .extend(members.iter().map(String::as_str));
-                }
-            }
-            _ => {}
+        if !nfces.is_empty() {
+            let members = &comps.components[comp_id];
+            route_cte_members_to_nfes(
+                members
+                    .first()
+                    .and_then(|m| crate::ModeloDoc::from_chave(m)),
+                members.iter().map(String::as_str),
+                nfces.iter().map(String::as_str),
+                &mut nfe_ctes,
+                &mut nfe_gtves_64,
+                &mut nfe_ctes_os_67,
+            );
         }
     }
     for (&cte, nfces_set) in &solo_nfces {
-        match crate::ModeloDoc::from_chave(cte) {
-            Some(crate::ModeloDoc::Cte57) => {
-                for nfce in nfces_set {
-                    nfe_ctes.entry(nfce.as_str()).or_default().push(cte);
-                }
-            }
-            Some(crate::ModeloDoc::Gtve64) => {
-                for nfce in nfces_set {
-                    nfe_gtves_64.entry(nfce.as_str()).or_default().insert(cte);
-                }
-            }
-            Some(crate::ModeloDoc::CteOs67) => {
-                for nfce in nfces_set {
-                    nfe_ctes_os_67.entry(nfce.as_str()).or_default().insert(cte);
-                }
-            }
-            _ => {}
-        }
+        route_cte_members_to_nfes(
+            crate::ModeloDoc::from_chave(cte),
+            std::iter::once(cte),
+            nfces_set.iter().map(String::as_str),
+            &mut nfe_ctes,
+            &mut nfe_gtves_64,
+            &mut nfe_ctes_os_67,
+        );
     }
 
     let mut nfe_nfes: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -1287,6 +1225,40 @@ fn resolve_compact_graph(
     }
 
     Ok(())
+}
+
+fn route_cte_members_to_nfes<'a, I, J>(
+    cte_model: Option<crate::ModeloDoc>,
+    members: I,
+    nfes: J,
+    nfe_ctes: &mut HashMap<&'a str, Vec<&'a str>>,
+    nfe_gtves_64: &mut HashMap<&'a str, BTreeSet<&'a str>>,
+    nfe_ctes_os_67: &mut HashMap<&'a str, BTreeSet<&'a str>>,
+) where
+    I: IntoIterator<Item = &'a str> + Clone,
+    J: IntoIterator<Item = &'a str>,
+{
+    match cte_model {
+        Some(crate::ModeloDoc::Cte57) => {
+            for nfe in nfes {
+                nfe_ctes.entry(nfe).or_default().extend(members.clone());
+            }
+        }
+        Some(crate::ModeloDoc::Gtve64) => {
+            for nfe in nfes {
+                nfe_gtves_64.entry(nfe).or_default().extend(members.clone());
+            }
+        }
+        Some(crate::ModeloDoc::CteOs67) => {
+            for nfe in nfes {
+                nfe_ctes_os_67
+                    .entry(nfe)
+                    .or_default()
+                    .extend(members.clone());
+            }
+        }
+        _ => {}
+    }
 }
 
 fn summarize_nfes_for_cte(

@@ -58,6 +58,19 @@ fn from_adj_descarta_singletons_e_auto_lacos() {
 }
 
 #[test]
+fn from_adj_ignora_referencia_com_chave_invalida() {
+    let k_57 = "35260111111111000191570010000000011000000011".to_string();
+    let chave_invalida = "nao-e-uma-chave-fiscal".to_string();
+    let mut adj: HashMap<String, HashSet<String>> = HashMap::new();
+    adj.insert(k_57.clone(), HashSet::from([chave_invalida.clone()]));
+
+    let comps = componentes(&adj);
+    assert!(comps.components.is_empty());
+    assert!(!comps.cte_to_comp.contains_key(&k_57));
+    assert!(!comps.cte_to_comp.contains_key(&chave_invalida));
+}
+
+#[test]
 fn from_adj_nao_mistura_modelos_distintos() {
     let k_57 = "35260111111111000191570010000000011000000011".to_string();
     let k_64 = "35260111111111000191640010000000021000000022".to_string();

@@ -22,6 +22,7 @@ use crate::{
 };
 
 pub const NUM_SHARDS: usize = 64;
+const MAX_SPILL_RECORD_BYTES: usize = 64 * 1024 * 1024;
 
 #[inline]
 pub fn shard_index<K: Hash + ?Sized>(key: &K) -> usize {
@@ -38,7 +39,10 @@ pub struct SpillDir {
 
 impl SpillDir {
     pub fn create() -> XmlParserResult<Self> {
-        let name = format!(".read_xml_spill_{}", std::process::id());
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let name = format!(".read_xml_spill_{}_{}", std::process::id(), nanos);
         let base = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
         let dir = base.join(&name);
         if dir.exists() {
@@ -178,6 +182,11 @@ impl<T: DeserializeOwned> ShardStreamReader<T> {
         match self.decoder.read_exact(&mut self.len_buf) {
             Ok(()) => {
                 let len = u32::from_le_bytes(self.len_buf) as usize;
+                if len > MAX_SPILL_RECORD_BYTES {
+                    return Err(XmlParserError::Export(format!(
+                        "Registro binario corrompido no spill ({len} bytes excedem {MAX_SPILL_RECORD_BYTES})"
+                    )));
+                }
                 self.data_buf.resize(len, 0);
                 self.decoder.read_exact(&mut self.data_buf)?;
                 let item = postcard::from_bytes(&self.data_buf).map_err(|e| {
@@ -952,5 +961,19 @@ mod tests_spill_order {
             InfoEFinanceira::from(postcard::from_bytes::<SpillEFinanceira>(&b_ef).unwrap());
         assert_eq!(back_ef.cnpj_do_declarante, ef.cnpj_do_declarante);
         assert_eq!(back_ef.tot_creditos, Some(500.0));
+    }
+
+    #[test]
+    fn test_spill_rejeita_frame_corrompido_gigante() {
+        let dir = SpillDir::create().unwrap();
+        let path = dir.file("corrompido.zst");
+        {
+            let file = File::create(&path).unwrap();
+            let mut enc = zstd::stream::write::Encoder::new(BufWriter::new(file), 1).unwrap();
+            enc.write_all(&u32::MAX.to_le_bytes()).unwrap();
+            enc.finish().unwrap();
+        }
+        let mut rdr = ShardStreamReader::<String>::open(&path).unwrap();
+        assert!(matches!(rdr.next_item(), Err(XmlParserError::Export(_))));
     }
 }

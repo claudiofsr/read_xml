@@ -897,6 +897,13 @@ impl GetID<Option<String>> for InfoCte {
     }
 }
 
+#[inline]
+fn finalize_info_cte(info_cte: &mut InfoCte, ide: Option<&Ide>) {
+    info_cte.aplicar_tomador(ide.is_some_and(Ide::is_multimodal));
+    info_cte.get_unique_elements();
+    info_cte.sync_model_collections();
+}
+
 /// Serializador customizado para expor o papel do Tomador do Serviço em formato textual legível.
 pub fn serialize_tomador_do_servico<S>(
     codigo: &Option<CodigoTomador>,
@@ -1142,13 +1149,7 @@ impl Cte {
             collect_cte_non_44_refs(inf, &mut info_cte.referencias_por_modelo);
         }
 
-        let is_multimodal = inf_cte.is_some_and(|inf| {
-            inf.ide.tp_serv.as_deref().map(str::trim) == Some("4")
-                || inf.ide.modal.as_deref().map(str::trim) == Some("06")
-        });
-        info_cte.aplicar_tomador(is_multimodal);
-        info_cte.get_unique_elements();
-        info_cte.sync_model_collections();
+        finalize_info_cte(&mut info_cte, inf_cte.map(|inf| &inf.ide));
         info_cte
     }
 }
@@ -1530,13 +1531,7 @@ impl Gtve {
             info_cte.fill_tomador(&i.ide, None);
         }
 
-        let is_multimodal = inf.is_some_and(|i| {
-            i.ide.tp_serv.as_deref().map(str::trim) == Some("4")
-                || i.ide.modal.as_deref().map(str::trim) == Some("06")
-        });
-        info_cte.aplicar_tomador(is_multimodal);
-        info_cte.get_unique_elements();
-        info_cte.sync_model_collections();
+        finalize_info_cte(&mut info_cte, inf.map(|i| &i.ide));
         info_cte
     }
 }
@@ -1799,13 +1794,7 @@ impl CteSimp {
             info_cte.fill_imposto(imposto);
         }
 
-        let is_multimodal = inf.is_some_and(|i| {
-            i.ide.tp_serv.as_deref().map(str::trim) == Some("4")
-                || i.ide.modal.as_deref().map(str::trim) == Some("06")
-        });
-        info_cte.aplicar_tomador(is_multimodal);
-        info_cte.get_unique_elements();
-        info_cte.sync_model_collections();
+        finalize_info_cte(&mut info_cte, inf.map(|i| &i.ide));
         info_cte
     }
 }
@@ -2146,13 +2135,7 @@ impl CteOs {
             info_cte.fill_imposto(i.imposto.as_ref());
         }
 
-        let is_multimodal = inf.is_some_and(|i| {
-            i.ide.tp_serv.as_deref().map(str::trim) == Some("4")
-                || i.ide.modal.as_deref().map(str::trim) == Some("06")
-        });
-        info_cte.aplicar_tomador(is_multimodal);
-        info_cte.get_unique_elements();
-        info_cte.sync_model_collections();
+        finalize_info_cte(&mut info_cte, inf.map(|i| &i.ide));
         info_cte
     }
 }

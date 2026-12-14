@@ -338,7 +338,7 @@ pub fn verificar_inconsistencias(zip_paths: &[PathBuf]) -> crate::XmlParserResul
 
     let stats = global_stats
         .into_inner()
-        .expect("Lock poisoned in verificar_inconsistencias");
+        .map_err(|_| crate::XmlParserError::LockPoisoned("verificar_inconsistencias"))?;
     exibir_resumo_consistencia(active_zips.len(), skipped_zips, stats);
     Ok(())
 }

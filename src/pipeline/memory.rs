@@ -9,8 +9,8 @@ use std::{cell::RefCell, path::PathBuf, sync::Mutex};
 use crate::{
     Arguments, ColecaoFiscal, DocsFiscais, ExcelMemoryMode, FiscalSampler, MultiProgressBar,
     OutputFilename, ReceitaOptions, SampleConfig, SanitizeSliceExt, XmlParserResult,
-    adicionar_eventos_cte, adicionar_eventos_nfe, ctes_to_receita, for_each_xml,
-    get_xml_serialized_from_bytes, nfes_to_receita, partition_sources_with_xml,
+    adicionar_eventos_cte, adicionar_eventos_nfe, ctes_to_receita, for_each_xml_input,
+    get_xml_serialized, nfes_to_receita, partition_sources_with_xml,
     pipeline::{
         ExecutionCounts, GeneratedFileSummary, exportar_csv, exportar_xlsx,
         print_execution_summary, sanitize_slice,
@@ -58,12 +58,12 @@ pub fn run_in_memory(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParserR
         }
     };
 
-    for_each_xml(
+    for_each_xml_input(
         &active_zips,
         Some(&multi_progressbar.show_parse),
-        |label, bytes| {
+        |label, input| {
             let idx = xml_counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            let Some(info) = get_xml_serialized_from_bytes(label, bytes, arguments) else {
+            let Some(info) = get_xml_serialized(label, input, arguments) else {
                 return;
             };
             if arguments.verbose {

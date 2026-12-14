@@ -442,6 +442,12 @@ impl Ide {
         self.tomador.get_ext_tomador()
     }
 
+    /// Indica se o conhecimento envolve serviço/modal Multimodal (`tpServ == "4"` ou `modal == "06"`).
+    pub fn is_multimodal(&self) -> bool {
+        self.tp_serv.as_deref().map(str::trim) == Some("4")
+            || self.modal.as_deref().map(str::trim) == Some("06")
+    }
+
     /// Indica se o documento é uma Nota Fiscal de Débito (`tpNFDebito`).
     pub fn is_nf_debito(&self) -> bool {
         self.tp_nf_debito

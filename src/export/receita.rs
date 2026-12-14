@@ -524,10 +524,11 @@ pub fn aplicar_nomes_canonicos(
 }
 
 fn canonicalize_cte_names(rows: &mut [DocsFiscais]) {
-    let mut contrib_counts = HashMap::new();
-    let mut part_counts = HashMap::new();
-    let mut seen_contribs = HashSet::new();
-    let mut seen_parts = HashSet::new();
+    let cap = rows.len().min(65_536);
+    let mut contrib_counts = HashMap::with_capacity(cap / 4 + 16);
+    let mut part_counts = HashMap::with_capacity(cap / 4 + 16);
+    let mut seen_contribs = HashSet::with_capacity(cap);
+    let mut seen_parts = HashSet::with_capacity(cap);
 
     for r in rows.iter() {
         record_name_vote(

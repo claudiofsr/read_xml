@@ -26,7 +26,9 @@ fn test_partition_sources_contrato_sequencial_no_fonte() {
         .find("pub fn partition_sources_with_xml")
         .expect("assinatura");
     let after = &src[fn_start..];
-    let fn_end = after.find("\npub fn ").unwrap_or(after.len().min(1200));
+    let fn_end = after
+        .find("\n}\n")
+        .map_or_else(|| after.len().min(1200), |i| i + 3);
     let corpo = &after[..fn_end];
     assert!(
         corpo.contains("zip_paths.iter()") || corpo.contains("for path in zip_paths"),

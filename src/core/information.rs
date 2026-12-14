@@ -21,6 +21,25 @@ use crate::{
     },
 };
 
+/// Domínio fiscal identificado pela tag raiz XML (fonte única de verdade).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum XmlRootDomain {
+    Cte,
+    Nfe,
+    EFinanceira,
+}
+
+/// Classifica uma tag raiz XML no respectivo domínio fiscal suportado pelo projeto.
+pub fn xml_root_domain(root_tag: &str) -> Option<XmlRootDomain> {
+    match root_tag {
+        "cteProc" | "CTe" | "GTVeProc" | "GTVe" | "cteSimpProc" | "CTeSimp" | "cteOSProc"
+        | "CTeOS" | "procEventoCTe" | "eventoCTe" | "procCancCTe" => Some(XmlRootDomain::Cte),
+        "nfeProc" | "NFe" | "procEventoNFe" | "evento" | "procCancNFe" => Some(XmlRootDomain::Nfe),
+        "eFinanceira" => Some(XmlRootDomain::EFinanceira),
+        _ => None,
+    }
+}
+
 /// Enumera os tipos de documentos fiscais suportados pelo motor de processamento.
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]
 pub enum Information {
@@ -88,6 +107,18 @@ pub trait StructExtension: Sized + DeserializeOwned {
         arguments: &Arguments,
     ) -> XmlParserResult<Information> {
         match Self::xml_parse_bytes(bytes) {
+            Ok(proc) => Ok(proc.get_information(entry_label, arguments)),
+            Err(err) => Self::diagnosticar_erro_de_schema(&err, entry_label),
+        }
+    }
+
+    /// Tenta o parse em streaming de arquivo em disco (64 KiB de buffer) sem carregar tudo em RAM.
+    fn path_to_info(
+        path: &Path,
+        entry_label: &Path,
+        arguments: &Arguments,
+    ) -> XmlParserResult<Information> {
+        match Self::xml_parse(path) {
             Ok(proc) => Ok(proc.get_information(entry_label, arguments)),
             Err(err) => Self::diagnosticar_erro_de_schema(&err, entry_label),
         }
@@ -193,13 +224,76 @@ pub fn peek_root_tag_bytes(bytes: &[u8]) -> XmlParserResult<Option<String>> {
     }
 }
 
-/// Desserializa uma entrada XML lida em memória (proveniente de arquivo `.zip`).
-pub fn get_xml_serialized_from_bytes(
+/// Inspeciona os primeiros bytes de um arquivo XML em disco para identificar a tag raiz.
+pub fn peek_root_tag_path(path: &Path) -> XmlParserResult<Option<String>> {
+    let mut reader = path.open_xml_reader()?;
+    match read_root_tag_from_reader(&mut reader) {
+        Ok(tag) => Ok(tag),
+        Err(quick_xml::Error::Encoding(_)) => {
+            let file = std::fs::File::open(path).map_err(|source| XmlParserError::IoContext {
+                source,
+                path: path.to_path_buf(),
+            })?;
+            let mut decoder =
+                quick_xml::encoding::DecodingReader::new(std::io::BufReader::new(file));
+            decoder.set_encoding(encoding_rs::WINDOWS_1252);
+            let mut fallback = quick_xml::Reader::from_reader(decoder);
+            Ok(read_root_tag_from_reader(&mut fallback)?)
+        }
+        Err(err) => Err(XmlParserError::Xml(err)),
+    }
+}
+
+fn dispatch_input_by_root_tag(
+    root_tag: &str,
+    input: crate::XmlInput<'_>,
+    path_label: &Path,
+    arguments: &Arguments,
+) -> Option<XmlParserResult<Information>> {
+    fn run<T: StructExtension>(
+        input: crate::XmlInput<'_>,
+        path_label: &Path,
+        arguments: &Arguments,
+    ) -> XmlParserResult<Information> {
+        match input {
+            crate::XmlInput::Bytes(bytes) => T::bytes_to_info(bytes, path_label, arguments),
+            crate::XmlInput::File(path) => T::path_to_info(path, path_label, arguments),
+        }
+    }
+
+    Some(match root_tag {
+        "cteProc" => run::<CteProc>(input, path_label, arguments),
+        "CTe" => run::<Cte>(input, path_label, arguments),
+        "GTVeProc" => run::<GtveProc>(input, path_label, arguments),
+        "GTVe" => run::<Gtve>(input, path_label, arguments),
+        "cteSimpProc" => run::<CteSimpProc>(input, path_label, arguments),
+        "CTeSimp" => run::<CteSimp>(input, path_label, arguments),
+        "cteOSProc" => run::<CteOsProc>(input, path_label, arguments),
+        "CTeOS" => run::<CteOs>(input, path_label, arguments),
+        "nfeProc" => run::<NfeProc>(input, path_label, arguments),
+        "NFe" => run::<Nfe>(input, path_label, arguments),
+        "procEventoCTe" => run::<ProcEventoCte>(input, path_label, arguments),
+        "eventoCTe" => run::<cte_evento::Evento>(input, path_label, arguments),
+        "procEventoNFe" => run::<ProcEventoNfe>(input, path_label, arguments),
+        "evento" => run::<nfe_evento::Evento>(input, path_label, arguments),
+        "procCancCTe" => run::<ProcCancCte>(input, path_label, arguments),
+        "procCancNFe" => run::<ProcCancNfe>(input, path_label, arguments),
+        "eFinanceira" => run::<EFinanceira>(input, path_label, arguments),
+        _ => return None,
+    })
+}
+
+/// Desserializa uma entrada XML ([`crate::XmlInput::Bytes`] ou [`crate::XmlInput::File`]).
+pub fn get_xml_serialized(
     entry_label: &str,
-    bytes: &[u8],
+    input: crate::XmlInput<'_>,
     arguments: &Arguments,
 ) -> Option<Information> {
-    let root_tag = match peek_root_tag_bytes(bytes) {
+    let tag_res = match input {
+        crate::XmlInput::Bytes(bytes) => peek_root_tag_bytes(bytes),
+        crate::XmlInput::File(path) => peek_root_tag_path(path),
+    };
+    let root_tag = match tag_res {
         Ok(Some(tag)) => tag,
         Ok(None) => return None,
         Err(err) => {
@@ -208,31 +302,19 @@ pub fn get_xml_serialized_from_bytes(
         }
     };
 
-    let path_label = Path::new(entry_label);
-    let res = match root_tag.as_str() {
-        "cteProc" => CteProc::bytes_to_info(bytes, path_label, arguments),
-        "CTe" => Cte::bytes_to_info(bytes, path_label, arguments),
-        "GTVeProc" => GtveProc::bytes_to_info(bytes, path_label, arguments),
-        "GTVe" => Gtve::bytes_to_info(bytes, path_label, arguments),
-        "cteSimpProc" => CteSimpProc::bytes_to_info(bytes, path_label, arguments),
-        "CTeSimp" => CteSimp::bytes_to_info(bytes, path_label, arguments),
-        "cteOSProc" => CteOsProc::bytes_to_info(bytes, path_label, arguments),
-        "CTeOS" => CteOs::bytes_to_info(bytes, path_label, arguments),
-        "nfeProc" => NfeProc::bytes_to_info(bytes, path_label, arguments),
-        "NFe" => Nfe::bytes_to_info(bytes, path_label, arguments),
-        "procEventoCTe" => ProcEventoCte::bytes_to_info(bytes, path_label, arguments),
-        "eventoCTe" => cte_evento::Evento::bytes_to_info(bytes, path_label, arguments),
-        "procEventoNFe" => ProcEventoNfe::bytes_to_info(bytes, path_label, arguments),
-        "evento" => nfe_evento::Evento::bytes_to_info(bytes, path_label, arguments),
-        "procCancCTe" => ProcCancCte::bytes_to_info(bytes, path_label, arguments),
-        "procCancNFe" => ProcCancNfe::bytes_to_info(bytes, path_label, arguments),
-        "eFinanceira" => EFinanceira::bytes_to_info(bytes, path_label, arguments),
-        _ => return None,
-    };
-
+    let res = dispatch_input_by_root_tag(&root_tag, input, Path::new(entry_label), arguments)?;
     res.ok()
         .filter(Information::is_some)
         .and_then(crate::filter_information)
+}
+
+/// Desserializa uma entrada XML lida em memória (proveniente de arquivo `.zip`).
+pub fn get_xml_serialized_from_bytes(
+    entry_label: &str,
+    bytes: &[u8],
+    arguments: &Arguments,
+) -> Option<Information> {
+    get_xml_serialized(entry_label, crate::XmlInput::Bytes(bytes), arguments)
 }
 
 //----------------------------------------------------------------------------//

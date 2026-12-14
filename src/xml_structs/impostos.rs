@@ -23,6 +23,7 @@ Isso torna os tipos explícitos para o compilador e evita que a análise de tipo
 coerções implícitas na chamada de métodos do trait FromStr.
 */
 
+use crate::OptExt;
 use claudiofsr_lib::OptionExtension;
 use serde::{Deserialize, Serialize};
 
@@ -418,7 +419,7 @@ impl Icms {
         candidates
             .into_iter()
             .flatten()
-            .find_map(|s| Some(s).parse_opt())
+            .find_map(|s| Some(s).to_float64())
     }
 
     /// Obtém o valor monetário da Base de Cálculo do ICMS de forma declarativa.

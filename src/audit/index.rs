@@ -167,11 +167,6 @@ pub fn extract_key_from_filename(name: &str) -> Option<(String, DocKind)> {
     found
 }
 
-fn is_ext_ignore_case(path: &Path, ext: &str) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
-}
-
 fn discover_sources(options: &AuditOptions) -> XmlParserResult<(Vec<PathBuf>, Vec<PathBuf>)> {
     let roots = if options.xml.is_empty() {
         vec![options.base_dir()]
@@ -187,9 +182,9 @@ fn discover_sources(options: &AuditOptions) -> XmlParserResult<(Vec<PathBuf>, Ve
             return Err(XmlParserError::PathNotFound { path: root });
         }
         if root.is_file() {
-            if is_ext_ignore_case(&root, "zip") {
+            if crate::path_has_ext_ignore_case(&root, "zip") {
                 zips.push(root);
-            } else if is_ext_ignore_case(&root, "xml") {
+            } else if crate::path_has_ext_ignore_case(&root, "xml") {
                 xmls.push(root);
             } else {
                 return Err(XmlParserError::InvalidDocument(format!(
@@ -205,9 +200,9 @@ fn discover_sources(options: &AuditOptions) -> XmlParserResult<(Vec<PathBuf>, Ve
                 continue;
             }
             let path = entry.path();
-            if is_ext_ignore_case(path, "zip") {
+            if crate::path_has_ext_ignore_case(path, "zip") {
                 zips.push(entry.into_path());
-            } else if is_ext_ignore_case(path, "xml") {
+            } else if crate::path_has_ext_ignore_case(path, "xml") {
                 xmls.push(entry.into_path());
             }
         }

@@ -11,8 +11,8 @@ use std::{
 };
 
 use crate::{
-    Arguments, CteComponents, Information, for_each_xml, get_xml_serialized_from_bytes,
-    peek_root_tag_bytes,
+    Arguments, CteComponents, Information, XmlInput, for_each_xml_input, get_xml_serialized,
+    peek_root_tag_bytes, peek_root_tag_path,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,19 +30,8 @@ pub struct CteAuditGraphEntry {
 
 pub type CteAuditGraph = HashMap<String, CteAuditGraphEntry>;
 
-const AUDIT_NFE_REF_HINTS: [&[u8]; 7] = [
-    b"refCTe",
-    b"chCTe",
-    b"DFeReferenciado",
-    b"refDFeAnt",
-    b"pagAnt",
-    b"gPagAntecipado",
-    b"chCTeRef",
-];
-
-const AUDIT_CANCEL_HINTS: [&[u8]; 6] = [
-    b">101<", b">151<", b">155<", b"110111", b"110112", b"cancNFe",
-];
+// A seleção de XMLs NF-e é feita pela raiz XML, sem lista incompleta
+// de tags/valores que possa descartar referências antes da desserialização.
 
 #[derive(Default, Clone)]
 struct CteScannedRefs {
@@ -65,11 +54,6 @@ struct AuditGraphScan {
 }
 
 #[inline]
-fn bytes_match_any(raw: &[u8], hints: &[&[u8]]) -> bool {
-    hints.iter().any(|h| raw.windows(h.len()).any(|w| w == *h))
-}
-
-#[inline]
 fn norm_key_44(raw: &str) -> Option<String> {
     crate::Chave::from_raw(raw.trim()).map(|c| c.to_string())
 }
@@ -82,27 +66,21 @@ pub fn construir_grafo_cte_audit(
 ) -> CteAuditGraph {
     let scan_mutex = Mutex::new(AuditGraphScan::default());
 
-    let _ = for_each_xml(source_paths, None, |label, raw| {
-        let Ok(Some(root_tag)) = peek_root_tag_bytes(raw) else {
+    let _ = for_each_xml_input(source_paths, None, |label, input| {
+        let root_tag = match input {
+            XmlInput::Bytes(raw) => peek_root_tag_bytes(raw),
+            XmlInput::File(path) => peek_root_tag_path(path),
+        };
+        let Ok(Some(root_tag)) = root_tag else {
             return;
         };
 
-        let is_utf16 = raw.starts_with(b"\xff\xfe") || raw.starts_with(b"\xfe\xff");
-        let process = match root_tag.as_str() {
-            "cteProc" | "CTe" | "GTVeProc" | "GTVe" | "cteSimpProc" | "CTeSimp" | "cteOSProc"
-            | "CTeOS" | "procEventoCTe" | "eventoCTe" | "procCancCTe" => true,
-            "nfeProc" | "NFe" | "procEventoNFe" | "evento" | "procCancNFe" => {
-                is_utf16
-                    || bytes_match_any(raw, &AUDIT_NFE_REF_HINTS)
-                    || bytes_match_any(raw, &AUDIT_CANCEL_HINTS)
-            }
-            _ => false,
-        };
-        if !process {
-            return;
+        match crate::xml_root_domain(&root_tag) {
+            Some(crate::XmlRootDomain::Cte | crate::XmlRootDomain::Nfe) => {}
+            _ => return,
         }
 
-        let Some(info) = get_xml_serialized_from_bytes(label, raw, parser_args) else {
+        let Some(info) = get_xml_serialized(label, input, parser_args) else {
             return;
         };
 

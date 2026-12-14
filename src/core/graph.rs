@@ -195,16 +195,20 @@ impl CteComponents {
         let mut id_to_key: Vec<&'a str> = Vec::new();
         let mut dsu = DisjointSet::default();
 
-        // União durante a leitura com barreira estrutural de modelo:
-        // chaves de 44 caracteres de modelos distintos nunca são fundidas na mesma componente.
+        // Barreira estrita: só aceita chaves válidas e arestas cujo código
+        // de modelo (posições 20..22 da chave de 44 caracteres) seja idêntico.
+        // A comparação textual também contempla modelos ainda não enumerados
+        // em ModeloDoc. Chaves inválidas nunca entram no DSU.
         for (u_str, neighbors) in adj {
-            let u_mod = crate::Chave::from_raw(u_str.as_str()).map(|c| c.modelo());
+            let Some(u_key) = crate::Chave::from_raw(u_str.as_str()) else {
+                continue;
+            };
             let u = intern(u_str.as_str(), &mut key_to_id, &mut id_to_key, &mut dsu);
             for v_str in neighbors {
-                if let Some(ref um) = u_mod
-                    && let Some(vc) = crate::Chave::from_raw(v_str.as_str())
-                    && &vc.modelo() != um
-                {
+                let Some(v_key) = crate::Chave::from_raw(v_str.as_str()) else {
+                    continue;
+                };
+                if v_key.modelo() != u_key.modelo() {
                     continue;
                 }
                 let v = intern(v_str.as_str(), &mut key_to_id, &mut id_to_key, &mut dsu);
