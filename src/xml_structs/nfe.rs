@@ -36,7 +36,6 @@ use claudiofsr_lib::UniqueElements;
 use rust_xlsxwriter::serialize_option_datetime_to_excel;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use struct_iterable::Iterable;
 
 use crate::{
     Arguments, GetID, GetKey, InfoExtension, Information, KeysExtension, OptExt, StructExtension,
@@ -58,7 +57,7 @@ use crate::{
 ///
 /// Esta estrutura unifica dados do emitente, destinatário, valores de tributos e itens
 /// individuais para facilitar a exportação subsequente para planilhas (XLSX) ou arquivos CSV.
-#[derive(Debug, Default, Serialize, Deserialize, Clone, Iterable)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone)]
 pub struct InfoNfe {
     /// Versão do leiaute XML correspondente.
     #[serde(rename = "Versão XML", default)]

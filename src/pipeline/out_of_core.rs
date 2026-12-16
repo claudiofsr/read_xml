@@ -1666,8 +1666,8 @@ fn stream_merged_outputs<'de, S, T, X>(
 ) -> XmlParserResult<()>
 where
     S: serde::de::DeserializeOwned + MergeOrder,
-    T: serde::Serialize + serde::Deserialize<'de> + InfoExtension + struct_iterable::Iterable,
-    X: serde::Serialize + serde::Deserialize<'de> + InfoExtension + struct_iterable::Iterable,
+    T: serde::Serialize + serde::Deserialize<'de> + InfoExtension,
+    X: serde::Serialize + serde::Deserialize<'de> + InfoExtension + Sync,
 {
     if sorted_paths.is_empty() {
         return Ok(());

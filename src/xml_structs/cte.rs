@@ -36,7 +36,6 @@ use claudiofsr_lib::UniqueElements;
 use rust_xlsxwriter::serialize_option_datetime_to_excel;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{BTreeMap, BTreeSet};
-use struct_iterable::Iterable;
 
 use crate::{
     Arguments, GetFirst, GetID, GetKey, InfoExtension, Information, KeysExtension, OptExt,
@@ -59,7 +58,7 @@ use crate::{
 ///
 /// Esta estrutura centraliza os dados extraídos de diversas seções do XML do CT-e
 /// para posterior exportação em formatos tabulares como planilhas Excel (XLSX) ou CSV.
-#[derive(Debug, Default, Serialize, Deserialize, Clone, Iterable)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone)]
 pub struct InfoCte {
     /// Versão do layout declarada no documento fiscal.
     #[serde(rename = "Versão XML", default)]

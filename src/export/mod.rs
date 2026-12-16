@@ -1,3 +1,4 @@
+mod auto_fit;
 mod cfop;
 mod cst;
 mod csv;
@@ -8,6 +9,7 @@ mod natureza;
 mod ncm;
 mod receita;
 
+pub use auto_fit::*;
 pub use cfop::*;
 pub use cst::*;
 pub use csv::*;

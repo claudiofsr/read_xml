@@ -62,7 +62,8 @@ Pela legislação que rege o documento fiscal eletrônico:
   - **Linhas `1..N`**: `Valor Total : NF (Todos) SOMA = 0.0` (quando há total conhecido, senão vazio) e `Valor da Nota Proporcional : NF Item (Todos) SOMA` calculado na prioridade:
     1. **Gate de existência própria (`nfe_item_tem_valor`)**: o item precisa possuir `det/vItem` ou `prod/vProd` explícitos no XML. Sem ambos, a célula permanece **vazia (`None`)** e o item entra com peso `0.0` na soma de rateio (sem contaminar os demais itens).
     2. **Valor base (`nfe_item_vb01_base`)**: usa `det/vItem`; se ausente, exige `vProd` declarado e compõe `VB01-10` / `W16-10` (respeitando `indTot=0`, `veicProd/tpOp=2` da regra `VB01-20` e `indDeduzDeson=1`, mantendo `IBS`/`CBS`/`IS` fora em 2026).
-    3. **Ajuste a `vNF` (`nfe_chunk_proportional_values`)**: se `|Soma(base) - vNF| <= R$ 0,02` (tolerância de arredondamento), mantém o valor exato de cada item válido; se `> R$ 0,02`, aplica rateio proporcional `base * (vNF / Soma(base))` somente entre itens que possuem valor próprio.
+
+3. **Ajuste a `vNF` (`nfe_chunk_proportional_values`)**: se `|Soma(base) - vNF| <= R$ 0,02` (tolerância de arredondamento), mantém o valor exato de cada item válido; se `> R$ 0,02`, aplica rateio proporcional `base * (vNF / Soma(base))` somente entre itens que possuem valor próprio. Sem soma de bases positiva, o valor próprio de cada item é preservado (zero real permanece `0.0`) e `vNF` nunca é replicado por item.
 
 ### 3. Exemplos Didáticos (Dados Fictícios)
 

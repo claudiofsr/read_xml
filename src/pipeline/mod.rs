@@ -225,11 +225,7 @@ pub fn exportar_xlsx<'de, T>(
     barra_progresso: &indicatif::ProgressBar,
 ) -> XmlParserResult<(Vec<String>, Option<GeneratedFileSummary>)>
 where
-    T: serde::Serialize
-        + serde::Deserialize<'de>
-        + InfoExtension
-        + struct_iterable::Iterable
-        + Sync,
+    T: serde::Serialize + serde::Deserialize<'de> + InfoExtension + Sync,
 {
     if dados.is_empty() {
         return Ok((Vec::new(), None));

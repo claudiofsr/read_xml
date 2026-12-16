@@ -278,6 +278,12 @@ impl Arguments {
     /// (`--generate`, `--structure`, `--nodes`) já foi executada com sucesso.
     pub fn build() -> XmlParserResult<Option<Arguments>> {
         let args: Arguments = Arguments::parse();
+        if args.csv && !args.delimiter.is_ascii() {
+            return Err(crate::XmlParserError::InvalidDocument(format!(
+                "delimitador CSV invalido '{}': o formato CSV aceita apenas 1 byte ASCII",
+                args.delimiter
+            )));
+        }
 
         if let Some(generator) = args.generator {
             args.print_completions(generator);

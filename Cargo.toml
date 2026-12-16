@@ -35,7 +35,6 @@ rayon = "1.12"
 regex = "1.13"
 serde_json = "1.0"
 serde-aux = "4.7"
-struct_iterable = "0.1"
 thiserror = "2.0"
 walkdir = "3.1"
 

@@ -33,7 +33,6 @@ use chrono::NaiveDate;
 use claudiofsr_lib::StrExtension;
 use rust_xlsxwriter::serialize_option_datetime_to_excel;
 use serde::{Deserialize, Serialize};
-use struct_iterable::Iterable;
 
 use crate::{
     Arguments, GetID, InfoExtension, Information, OptExt, StructExtension, format_cnpj_alnum,
@@ -45,7 +44,7 @@ use crate::{
 ///
 /// Consolida metadados da entidade declarante, informações cadastrais do titular
 /// e balanços de saldos (totais de créditos e débitos).
-#[derive(Debug, Default, Serialize, Deserialize, Clone, Iterable)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone)]
 pub struct InfoEFinanceira {
     /// Identificador único gerado para o evento.
     #[serde(rename = "Identificação da Entidade Declarante", default)]

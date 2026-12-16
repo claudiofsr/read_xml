@@ -14,7 +14,6 @@ use std::{
     cmp::Ordering,
     collections::{BTreeSet, HashMap, HashSet},
 };
-use struct_iterable::Iterable;
 
 use crate::{
     InfoExtension, SanitizeText, lookup_cfop_desc, lookup_cst_pis_cofins_desc,
@@ -139,7 +138,7 @@ impl<'de> Deserialize<'de> for DataEmissao {
 ///
 /// A ordem de declaração dos campos é a ordem oficial das colunas e os
 /// cabeçalhos vêm dos `serde(rename)`.
-#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize, Iterable)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DocsFiscais {
     #[serde(rename = "CNPJ do Contribuinte : NF Item (Todos)")]
     pub contribuinte_cnpj: Option<String>,
@@ -768,12 +767,9 @@ pub fn nfe_item_vb01_base(item: &InfoNfe) -> f64 {
 pub fn nfe_chunk_proportional_values(chunk: &[InfoNfe]) -> Vec<f64> {
     let multi_item = chunk.len() > 1;
     let total_vb01: f64 = chunk.iter().map(nfe_item_vb01_base).sum();
-
     chunk
         .iter()
         .map(|item| {
-            let valor_total_itens = item.valor_total_itens.unwrap_or(0.0);
-            let valor_item = item.v_prod.unwrap_or(0.0);
             let item_base = nfe_item_vb01_base(item);
             match item.valor_total_nfe {
                 Some(v_nf) if !multi_item => v_nf,
@@ -785,9 +781,10 @@ pub fn nfe_chunk_proportional_values(chunk: &[InfoNfe]) -> Vec<f64> {
                         item_base * (v_nf / total_vb01)
                     }
                 }
-                Some(v_nf) if valor_total_itens > 0.0 => valor_item * (v_nf / valor_total_itens),
-                Some(v_nf) => v_nf,
-                None => item_base,
+                // Mandamento 02: sem soma de bases positiva, o valor proprio do
+                // item e preservado (zero real permanece 0.0); vNF nunca e replicado por
+                // item nem rateado sobre vProd de itens com indTot=0.
+                _ => item_base,
             }
         })
         .collect()

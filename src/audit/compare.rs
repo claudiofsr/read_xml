@@ -325,15 +325,23 @@ pub fn compare_value(
                 Verdict::Divergent
             }
         }
-        CompareKind::Digits => {
-            if strip_digits_lstrip_zero(xml_val) == strip_digits_lstrip_zero(csv_val) {
-                Verdict::Match
-            } else {
-                Verdict::Divergent
+
+        CompareKind::Digits | CompareKind::Doc => {
+            // Mandamento 02: ausencia no XML exige celula vazia; zeros fabricados
+            // ("00000000") nunca podem passar como equivalentes a ausencia.
+            if xml_val.trim().is_empty() || csv_val.trim().is_empty() {
+                return if xml_val.trim().is_empty() && csv_val.trim().is_empty() {
+                    Verdict::Match
+                } else {
+                    Verdict::Divergent
+                };
             }
-        }
-        CompareKind::Doc => {
-            if norm_doc(xml_val) == norm_doc(csv_val) {
+            let igual = if matches!(kind, CompareKind::Digits) {
+                strip_digits_lstrip_zero(xml_val) == strip_digits_lstrip_zero(csv_val)
+            } else {
+                norm_doc(xml_val) == norm_doc(csv_val)
+            };
+            if igual {
                 Verdict::Match
             } else {
                 Verdict::Divergent
@@ -846,11 +854,17 @@ fn capture_pretty_blocks(
                 }
                 path.push(tag);
             }
+
             Event::Empty(e) => {
-                if active_key.is_some()
-                    && let Some(parent) = capture_stack.last_mut()
-                {
+                if let Some(parent) = capture_stack.last_mut() {
                     parent.children.push(build_xml_node(&e));
+                } else {
+                    // Alvo self-closed (ex.: <det nItem="1"/>) tambem deve ser capturado.
+                    let parent_tag = path.last().map(String::as_str).unwrap_or("");
+                    let tag = local_tag(e.name().into_inner());
+                    if let Some(key) = match_target(parent_tag, tag, &e) {
+                        out.insert(key, build_xml_node(&e).to_pretty_string());
+                    }
                 }
             }
             Event::Text(e) => {
@@ -2542,5 +2556,53 @@ mod tests {
             compare_value(CompareKind::Num, "0.00", "   ", &opts),
             Verdict::Divergent
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_mandamento_02_extremos {
+    use super::*;
+
+    #[test]
+    fn digits_e_doc_ausente_nao_aceita_zeros_fabricados() {
+        let opts = AuditOptions::default();
+        assert_eq!(
+            compare_value(CompareKind::Digits, "", "00000000", &opts),
+            Verdict::Divergent
+        );
+        assert_eq!(
+            compare_value(CompareKind::Digits, "", "", &opts),
+            Verdict::Match
+        );
+        assert_eq!(
+            compare_value(CompareKind::Digits, "0012", "12", &opts),
+            Verdict::Match
+        );
+        assert_eq!(
+            compare_value(CompareKind::Digits, "0", "", &opts),
+            Verdict::Divergent
+        );
+        assert_eq!(
+            compare_value(CompareKind::Doc, "", "00000000000000", &opts),
+            Verdict::Divergent
+        );
+        assert_eq!(
+            compare_value(
+                CompareKind::Doc,
+                "11.111.111/0001-91",
+                "11111111000191",
+                &opts
+            ),
+            Verdict::Match
+        );
+    }
+
+    #[test]
+    fn blocos_self_closed_sao_capturados() {
+        let xml = br#"<nfeProc><NFe><infNFe><det nItem="1"/><total/></infNFe></NFe></nfeProc>"#;
+        let dets = BTreeSet::from(["1".to_string()]);
+        let blocks = extract_nfe_pretty_blocks(xml, &dets, false, true);
+        assert!(blocks.get("det:1").unwrap().contains("nItem=\"1\""));
+        assert!(blocks.get("total").unwrap().contains("<total"));
     }
 }
