@@ -750,13 +750,17 @@ fn format_nfe_linked_keys(nfe: &InfoNfe, diversos: bool) -> Option<String> {
 /// Valor base do item segundo det/vItem ou a composição VB01-10/W16-10.
 pub fn nfe_item_vb01_base(item: &InfoNfe) -> f64 {
     item.v_item_total.unwrap_or_else(|| {
-        (item.v_prod.unwrap_or(0.0) - item.v_desc.unwrap_or(0.0)
-            + item.v_frete.unwrap_or(0.0)
-            + item.v_seg.unwrap_or(0.0)
-            + item.v_outro.unwrap_or(0.0)
-            + item.v_ipi.unwrap_or(0.0)
-            + item.v_icms_st.unwrap_or(0.0))
-        .max(0.0)
+        item.v_prod
+            .map(|v_prod| {
+                (v_prod - item.v_desc.unwrap_or(0.0)
+                    + item.v_frete.unwrap_or(0.0)
+                    + item.v_seg.unwrap_or(0.0)
+                    + item.v_outro.unwrap_or(0.0)
+                    + item.v_ipi.unwrap_or(0.0)
+                    + item.v_icms_st.unwrap_or(0.0))
+                .max(0.0)
+            })
+            .unwrap_or(0.0)
     })
 }
 
@@ -774,7 +778,8 @@ pub fn nfe_chunk_proportional_values(chunk: &[InfoNfe]) -> Vec<f64> {
             match item.valor_total_nfe {
                 Some(v_nf) if !multi_item => v_nf,
                 Some(v_nf) if total_vb01 > 0.0 => {
-                    if (total_vb01 - v_nf).abs() <= 0.02 {
+                    const TOLERANCIA_RATEIO_NFE: f64 = 0.02;
+                    if crate::dentro_tolerancia(total_vb01, v_nf, TOLERANCIA_RATEIO_NFE) {
                         item_base
                     } else {
                         item_base * (v_nf / total_vb01)
@@ -788,8 +793,10 @@ pub fn nfe_chunk_proportional_values(chunk: &[InfoNfe]) -> Vec<f64> {
         .collect()
 }
 
-fn tem_valor(item: &InfoNfe) -> bool {
-    item.valor_total_nfe.is_some() || item.v_item_total.is_some() || item.v_prod.is_some()
+/// Valor próprio do item declarado no XML (`det/vItem` ou `prod/vProd`).
+/// Sem ambos, a célula fica vazia no layout multi-item (Mandamento 02).
+pub fn nfe_item_tem_valor(item: &InfoNfe) -> bool {
+    item.v_item_total.is_some() || item.v_prod.is_some()
 }
 
 pub fn convert_nfe_chunk_to_receita(
@@ -859,7 +866,7 @@ pub fn convert_nfe_chunk_to_receita(
                 chunk
                     .iter()
                     .zip(&proporcionais)
-                    .filter(|(item, _)| tem_valor(item))
+                    .filter(|(item, _)| nfe_item_tem_valor(item))
                     .map(|(_, &v)| v)
                     .reduce(|a, b| a + b)
             })
@@ -872,7 +879,8 @@ pub fn convert_nfe_chunk_to_receita(
         .zip(&proporcionais)
         .zip(1..)
         .map(|((item, &proporcional), ordem)| {
-            let valor_item = moeda(tem_valor(item).then_some(proporcional));
+            let tem = nfe_item_tem_valor(item) || (!multi_item && item.valor_total_nfe.is_some());
+            let valor_item = moeda(tem.then_some(proporcional));
             DocsFiscais {
                 numero_item: Some(item.n_item.map_or(ordem, |n| n as u64)),
                 valor_total: if multi_item {

@@ -337,7 +337,12 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
                     cte_summaries.push(CteGraphSummary {
                         cte: key.clone(),
                         valid: c.is_valid(),
-                        cte_refs: c.get_same_model_cte_refs(),
+                        cte_refs: c
+                            .get_correlated_ctes()
+                            .into_iter()
+                            .chain(c.get_correlated_gtves())
+                            .chain(c.get_correlated_ctes_os())
+                            .collect(),
                         nfe_refs: c.get_correlated_nfes(),
                         nfce_refs: c.get_correlated_nfces(),
                         tomador_base: need_item_aggregations
@@ -834,14 +839,17 @@ fn resolve_compact_graph(
         if !c.valid {
             continue;
         }
+
+        let c_mod = crate::ModeloDoc::from_chave(&c.cte);
         let mut valid_ctes: Vec<&String> = Vec::new();
         for ch in &c.cte_refs {
-            match cte_valid.get(ch.as_str()) {
-                Some(&true) if ch != &c.cte => valid_ctes.push(ch),
-                None if check_missing => {
-                    ctes_nao_encontrados.insert(ch.clone());
-                }
-                _ => {}
+            if crate::ModeloDoc::from_chave(ch) != c_mod {
+                continue;
+            }
+            if let Some(&true) = cte_valid.get(ch.as_str())
+                && ch != &c.cte
+            {
+                valid_ctes.push(ch);
             }
         }
         if !valid_ctes.is_empty() {
@@ -849,7 +857,12 @@ fn resolve_compact_graph(
         }
 
         if check_missing {
-            for ch in &c.nfe_refs {
+            for ch in &c.cte_refs {
+                if !cte_valid.contains_key(ch.as_str()) {
+                    ctes_nao_encontrados.insert(ch.clone());
+                }
+            }
+            for ch in c.nfe_refs.iter().chain(&c.nfce_refs) {
                 if !nfe_valid.contains_key(ch.as_str()) {
                     nfes_nao_encontrados.insert(ch.clone());
                 }

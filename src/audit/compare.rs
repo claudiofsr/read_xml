@@ -366,10 +366,13 @@ pub fn compare_value(
             let (Some(nx), Some(nc)) = (parse_num(xml_val), parse_num(csv_val)) else {
                 return Verdict::Divergent;
             };
-            if (nx - nc).abs() <= 0.005 {
+            const TOLERANCIA_AUDIT: f64 = 0.005;
+            if crate::dentro_tolerancia(nx, nc, TOLERANCIA_AUDIT) {
                 return Verdict::Match;
             }
-            if matches!(kind, CompareKind::Aliq) && (nx / 100.0 - nc).abs() <= 0.0005 {
+            if matches!(kind, CompareKind::Aliq)
+                && crate::dentro_tolerancia(nx / 100.0, nc, TOLERANCIA_AUDIT / 10.0)
+            {
                 return Verdict::Match;
             }
             Verdict::Divergent
@@ -1319,55 +1322,92 @@ pub fn auditar_nfe(
     let mut show_total_xml = false;
     let mut divergent_dets: BTreeSet<String> = BTreeSet::new();
 
-    if multi
-        && let Some(vnf_val) = v_nf
-        && let Some(&r0_idx) = csv_item.get("0")
-    {
-        let r0 = &csv.rows[r0_idx];
-        let mut item0_buf = Vec::new();
-        let mut item0_div = 0usize;
-        let vnf_str = format!("{vnf_val:.2}");
-        if let Some(ci) = c_val_tot {
-            let d = emit_line(
-                "valor_total",
-                CompareKind::Num,
-                XmlFieldVal::exact(&vnf_str),
-                CsvCell {
-                    value: Some(limpa(r0.get(ci))),
-                    col_name: col_header(Some(ci)),
-                },
-                options,
-                &mut item0_buf,
-            );
-            if d {
-                item0_div += 1;
-                div_fields.push("NFe.valor_total".to_string());
+    let is_receita_val_tot = c_val_tot
+        .and_then(|i| csv.headers.get(i))
+        .is_some_and(|h| normalize_label(h).contains("soma"));
+    let is_receita_layout = is_receita_val_tot
+        || c_val_prop
+            .and_then(|i| csv.headers.get(i))
+            .is_some_and(|h| normalize_label(h).contains("proporcional"));
+
+    if multi && is_receita_layout {
+        if let Some(&r0_idx) = csv_item.get("0") {
+            let total_conhecido = v_nf.is_some() || items.iter().any(crate::nfe_item_tem_valor);
+            let r0 = &csv.rows[r0_idx];
+            let mut item0_buf = Vec::new();
+            let mut item0_div = 0usize;
+            if let Some(ci) = c_val_tot {
+                let expected_tot = v_nf.or_else(|| {
+                    total_conhecido.then(|| {
+                        items
+                            .iter()
+                            .zip(&prop_values)
+                            .filter(|(it, _)| crate::nfe_item_tem_valor(it))
+                            .map(|(_, &v)| v)
+                            .sum()
+                    })
+                });
+                let tot_str = expected_tot.map(|v| format!("{v:.2}"));
+                let xml_val = match tot_str.as_deref() {
+                    Some(s) => XmlFieldVal::exact(s),
+                    None => XmlFieldVal {
+                        raw: None,
+                        disp: "∅",
+                        state: TagState::Absent,
+                    },
+                };
+                if emit_line(
+                    "valor_total",
+                    CompareKind::Num,
+                    xml_val,
+                    CsvCell {
+                        value: Some(limpa(r0.get(ci))),
+                        col_name: col_header(Some(ci)),
+                    },
+                    options,
+                    &mut item0_buf,
+                ) {
+                    item0_div += 1;
+                    div_fields.push("NFe.valor_total".to_string());
+                }
             }
-        }
-        if let Some(ci) = c_val_prop {
-            let d = emit_line(
-                "valor_prop",
-                CompareKind::Num,
-                XmlFieldVal::exact("0.00"),
-                CsvCell {
-                    value: Some(limpa(r0.get(ci))),
-                    col_name: col_header(Some(ci)),
-                },
-                options,
-                &mut item0_buf,
-            );
-            if d {
-                item0_div += 1;
-                div_fields.push("NFe.valor_prop".to_string());
+            if let Some(ci) = c_val_prop {
+                let xml_val = if total_conhecido {
+                    XmlFieldVal::exact("0.00")
+                } else {
+                    XmlFieldVal {
+                        raw: None,
+                        disp: "∅",
+                        state: TagState::Absent,
+                    }
+                };
+                if emit_line(
+                    "valor_prop",
+                    CompareKind::Num,
+                    xml_val,
+                    CsvCell {
+                        value: Some(limpa(r0.get(ci))),
+                        col_name: col_header(Some(ci)),
+                    },
+                    options,
+                    &mut item0_buf,
+                ) {
+                    item0_div += 1;
+                    div_fields.push("NFe.valor_prop".to_string());
+                }
             }
-        }
-        div += item0_div;
-        if item0_div > 0 {
-            show_total_xml = true;
-        }
-        if !only_diff || item0_div > 0 {
-            out.push("\n  Item 0 (totalizador)".to_string());
-            out.extend(item0_buf);
+            div += item0_div;
+            if item0_div > 0 {
+                show_total_xml = true;
+            }
+            if !only_diff || item0_div > 0 {
+                out.push("\nItem 0 (totalizador)".to_string());
+                out.extend(item0_buf);
+            }
+        } else {
+            div += 1;
+            div_fields.push("NFe.item0_ausente_csv".to_string());
+            out.push("\nItem 0 (totalizador)\n    ⚠️ NAO encontrado no CSV.".to_string());
         }
     }
 
@@ -1378,9 +1418,6 @@ pub fn auditar_nfe(
         has_diff: bool,
     }
     let mut item_blocks: Vec<PendingItemBlock> = Vec::with_capacity(items.len());
-    let is_receita_val_tot = c_val_tot
-        .and_then(|i| csv.headers.get(i))
-        .is_some_and(|h| normalize_label(h).contains("soma"));
 
     for (idx, (it, prop_val)) in items.iter().zip(prop_values.iter()).enumerate() {
         let n_str = it
@@ -1407,29 +1444,75 @@ pub fn auditar_nfe(
 
         let r = &csv.rows[r_idx];
         let mut val_div = false;
-        if (!multi || !is_receita_val_tot)
-            && let Some(vnf_val) = v_nf
-            && let Some(ci) = c_val_tot
-        {
-            let vnf_str = format!("{vnf_val:.2}");
-            let d_tot = emit_line(
-                "valor_total",
-                CompareKind::Num,
-                XmlFieldVal::exact(&vnf_str),
-                CsvCell {
-                    value: Some(limpa(r.get(ci))),
-                    col_name: col_header(Some(ci)),
-                },
-                options,
-                &mut item_buf,
-            );
+        if let Some(ci) = c_val_tot {
+            let cell = CsvCell {
+                value: Some(limpa(r.get(ci))),
+                col_name: col_header(Some(ci)),
+            };
+            let d_tot = if multi && is_receita_val_tot {
+                let total_conhecido = v_nf.is_some() || items.iter().any(crate::nfe_item_tem_valor);
+                if total_conhecido {
+                    emit_line(
+                        "valor_total",
+                        CompareKind::Num,
+                        XmlFieldVal::exact("0.00"),
+                        cell,
+                        options,
+                        &mut item_buf,
+                    )
+                } else {
+                    emit_line(
+                        "valor_total",
+                        CompareKind::Num,
+                        XmlFieldVal {
+                            raw: None,
+                            disp: "∅",
+                            state: TagState::Absent,
+                        },
+                        cell,
+                        options,
+                        &mut item_buf,
+                    )
+                }
+            } else if let Some(vnf_val) = v_nf {
+                let vnf_str = format!("{vnf_val:.2}");
+                emit_line(
+                    "valor_total",
+                    CompareKind::Num,
+                    XmlFieldVal::exact(&vnf_str),
+                    cell,
+                    options,
+                    &mut item_buf,
+                )
+            } else if !multi && is_receita_val_tot {
+                let tem = crate::nfe_item_tem_valor(it);
+                let s = format!("{prop_val:.2}");
+                let xml_val = if tem {
+                    XmlFieldVal::exact(&s)
+                } else {
+                    XmlFieldVal {
+                        raw: None,
+                        disp: "∅",
+                        state: TagState::Absent,
+                    }
+                };
+                emit_line(
+                    "valor_total",
+                    CompareKind::Num,
+                    xml_val,
+                    cell,
+                    options,
+                    &mut item_buf,
+                )
+            } else {
+                false
+            };
             if d_tot {
                 item_div += 1;
                 div_fields.push("NFe.valor_total".to_string());
                 val_div = true;
             }
         }
-
         for (rot, col_idx_opt) in colmap {
             let csv_cell = CsvCell {
                 value: col_idx_opt.map(|ci| limpa(r.get(ci))),
@@ -1482,12 +1565,24 @@ pub fn auditar_nfe(
                         &mut item_buf,
                     )
                 }
+
                 "valor" => {
+                    let tem =
+                        crate::nfe_item_tem_valor(it) || (!multi && it.valor_total_nfe.is_some());
                     let s = format!("{prop_val:.2}");
+                    let xml_val = if tem {
+                        XmlFieldVal::exact(&s)
+                    } else {
+                        XmlFieldVal {
+                            raw: None,
+                            disp: "∅",
+                            state: TagState::Absent,
+                        }
+                    };
                     emit_line(
                         rot,
                         CompareKind::Num,
-                        XmlFieldVal::exact(&s),
+                        xml_val,
                         csv_cell,
                         options,
                         &mut item_buf,
@@ -1615,7 +1710,7 @@ pub fn auditar_nfe(
                 .map_or_else(|| (i + 1).to_string(), |n| n.to_string())
         })
         .collect();
-    if multi {
+    if is_receita_layout && multi {
         nums_xml.insert("0".to_string());
     }
     let desc_col = colmap[0].1;

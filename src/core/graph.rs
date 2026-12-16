@@ -166,7 +166,6 @@ pub struct CteComponents {
 
 impl CteComponents {
     /// Calcula componentes conexas via DSU em `O(V + E * α(V))` tempo e `O(V)` RAM.
-    /// Calcula componentes conexas via DSU em `O(V + E * α(V))` tempo e `O(V)` RAM.
     ///
     /// A união ocorre durante a leitura: nenhuma aresta é materializada em memória.
     /// Nós isolados (componentes de tamanho 1) não geram alocação de `String`.

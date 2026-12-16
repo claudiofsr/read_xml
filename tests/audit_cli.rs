@@ -175,6 +175,30 @@ fn test_audit_flags_diretas_csv_xml_tokens_e_exibicao_xml() {
     assert!(bad_stdout.contains("Resumo por coluna divergente:"));
     assert!(bad_stdout.contains("NFe.descricao"));
     assert_eq!(fs::read_to_string(&div_out_path).unwrap().trim(), k_nfe);
+
+    // 5. CSV bruto (-cat, sem -r): nao deve exigir Item 0 sintetico
+    let dir_raw = tempfile::tempdir().unwrap();
+    let gen_raw = Command::new(bin)
+        .args(["-cat", "--collapse-spaces", "-p"])
+        .arg(dir_xml.path())
+        .current_dir(dir_raw.path())
+        .output()
+        .unwrap();
+    assert!(gen_raw.status.success());
+    let audit_raw = Command::new(bin)
+        .args(["audit", "-k", k_nfe, "-c"])
+        .arg(dir_raw.path())
+        .arg("-x")
+        .arg(dir_xml.path())
+        .arg("--collapse-spaces")
+        .output()
+        .unwrap();
+    assert!(
+        audit_raw.status.success(),
+        "audit em CSV bruto multi-item falhou:\n{}\n{}",
+        String::from_utf8_lossy(&audit_raw.stdout),
+        String::from_utf8_lossy(&audit_raw.stderr)
+    );
 }
 
 #[test]

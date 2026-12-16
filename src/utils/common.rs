@@ -171,3 +171,12 @@ where
         .into_iter()
         .collect()
 }
+
+/// Margem técnica para compensar erro binário IEEE-754 em comparações `f64` na fronteira decimal.
+pub const FLOAT_EPSILON: f64 = 1e-7;
+
+/// Compara dois `f64` dentro de `tolerancia`, compensando imprecisão IEEE-754 via [`FLOAT_EPSILON`].
+#[inline]
+pub fn dentro_tolerancia(a: f64, b: f64, tolerancia: f64) -> bool {
+    (a - b).abs() <= tolerancia + FLOAT_EPSILON
+}

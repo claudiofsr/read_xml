@@ -140,9 +140,11 @@ impl KeyFilter {
         match info {
             Information::Cte(c) => {
                 let own = c.cte.as_deref().is_some_and(|k| self.contains(k));
-                let linked = c
-                    .get_correlated_nfes()
+                let nfes = c.get_correlated_nfes();
+                let nfces = c.get_correlated_nfces();
+                let linked = nfes
                     .iter()
+                    .chain(nfces.iter())
                     .chain(c.nfes.iter())
                     .any(|k| self.contains(k));
                 if !own && !linked {

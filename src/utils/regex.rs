@@ -51,7 +51,7 @@ pub static REGEX_ERROR_DUPLICATE_FIELD: Lazy<Regex> = Lazy::new(|| {
         duplicate\s*field
     ",
     )
-    .expect("Failed to compile EGEX_ERROR_DUPLICATE_FIELD static regex.")
+    .expect("Failed to compile REGEX_ERROR_DUPLICATE_FIELD static regex.")
 });
 
 //----------------------------------------------------------------------------//

@@ -244,12 +244,21 @@ impl ColecaoFiscal {
 
             rayon::scope(|s| {
                 s.spawn(|_| {
-                    ctes_nao_encontrados = self
-                        .get_chaves_nao_encontradas(&cte_info, InfoCte::get_same_model_cte_refs);
+                    ctes_nao_encontrados = self.get_chaves_nao_encontradas(&cte_info, |c| {
+                        c.get_correlated_ctes()
+                            .into_iter()
+                            .chain(c.get_correlated_gtves())
+                            .chain(c.get_correlated_ctes_os())
+                            .collect::<Vec<_>>()
+                    });
                 });
                 s.spawn(|_| {
-                    nfes_nao_encontrados =
-                        self.get_chaves_nao_encontradas(&nfe_info, InfoCte::get_correlated_nfes);
+                    nfes_nao_encontrados = self.get_chaves_nao_encontradas(&nfe_info, |c| {
+                        c.get_correlated_nfes()
+                            .into_iter()
+                            .chain(c.get_correlated_nfces())
+                            .collect::<Vec<_>>()
+                    });
                 });
                 s.spawn(|_| {
                     cte_ctes = self

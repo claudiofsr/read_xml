@@ -26,7 +26,7 @@ Os arquivos `.xml` autorizados são tratados como a **única fonte da verdade**:
 
 ---
 
-## Base Legal e Cálculo do Valor da Nota Proporcional
+## Base Legal
 
 Em estrita conformidade com a legislação tributária brasileira vigente em **dezembro de 2026**:
 
@@ -38,15 +38,81 @@ Em estrita conformidade com a legislação tributária brasileira vigente em **d
 - **RICMS/MT (Decreto nº 2.212/2014, arts. 340 e 341)** e **Convênio SINIEF nº 06/1989 (art. 58-B)** — emissão de CT-e por conta de terceiro/TAC e imutabilidade cadastral do tomador via CC-e.
 - **Lei Complementar nº 214/2025**, **Decreto nº 12.955/2026 (alterado até o Decreto nº 13.194/2026)**, **Resolução CGIBS nº 6/2026 (alterada pela Resolução CGIBS nº 23/2026)**, **Ato Conjunto RFB/CGIBS nº 1/2025** e **Ato Técnico Conjunto SUFIS/CGIBS nº 13/2026** — regulamentação de IBS/CBS/IS em transição (mantidos fora de `vProd`, `vItem`, `vTPrest` e `vNF` em 2026): https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm
 
-### Fórmula Didática do `Valor da Nota Proporcional : NF Item (Todos) SOMA`
-
-- **CT-e / GTV-e / CT-e Simplificado / CT-e OS (Item único `1`)**: igual ao valor total da prestação (`<vPrest><vTPrest>`, `<total><vTPrest>` ou soma de `<detGTV><infEspecie><vEspecie>`).
-- **NF-e / NFC-e com 1 único item (`det.len() == 1`)**: igual ao valor total da nota (`<ICMSTot><vNF>` ou `<total><vNFTot>`).
-- **NF-e / NFC-e com múltiplos itens (`det.len() > 1`)**:
-  - **Linha sintética `Item 0` (totalizador)**: `Valor Total : NF (Todos) SOMA = vNF`, `Valor da Nota Proporcional : NF Item (Todos) SOMA = 0.00`, campos comuns idênticos preservados (ou `*DIVERSOS*` quando distintos entre itens) e valores monetários/tributários exclusivos de item mantidos ausentes (célula vazia).
-  - **Linhas dos itens `1..N`**: `Valor Total : NF (Todos) SOMA = 0.00` e `Valor da Nota Proporcional : NF Item (Todos) SOMA` pela prioridade **`det/vItem` -> fórmula `VB01-10`/`W16-10` -> rateio proporcional a `vNF`** (quando `|Soma(vItem) - vNF| > R$ 0,02`).
-
 ---
+
+## Tratamento e Auditoria do Valor da Nota Proporcional (Fidelidade, Casos Extremos e Testes)
+
+O cálculo e a auditoria da coluna **`Valor da Nota Proporcional : NF Item (Todos) SOMA`** são críticos em auditoria fiscal: qualquer aproximação ingênua que "fabrique" números a partir de tags ausentes ou replique o total da nota em itens inválidos distorce bases de cálculo de tributos e mascara inconformidades do XML original.
+
+### 1. Fundamento Jurídico: Por que Acessórios e Descontos Não Criam Base Sozinhos
+
+Pela legislação que rege o documento fiscal eletrônico:
+
+1. **Parcelas acessórias somam-se ao preço da operação (LC nº 87/1996, art. 13, § 1º; Decreto nº 7.212/2010 — RIPI, art. 190, § 1º)** — frete (`vFrete`), seguro (`vSeg`), IPI (`vIPI`), ICMS-ST (`vICMSST`) e outras despesas acessórias (`vOutro`) integram o valor da operação **quando há uma operação principal**, não constituindo valor autônomo quando o preço do item falta.
+2. **Descontos incondicionais são subtraendos (Lei nº 10.833/2003, art. 1º, § 3º, V, "a")** — a parcela `- vDesc` da fórmula oficial `VB01-10` / `W16-10` pressupõe uma base positiva ou explícita (`vProd`).
+3. **Obrigatoriedade cadastral (Ajuste SINIEF nº 07/2005 / MOC NF-e 4.00)** — `prod/vProd` é obrigatório no grupo `<prod>`. Um item multi-item sem `prod/vProd` e sem `det/vItem` é um **documento não conforme**. O papel de um motor de auditoria não é mascarar a falha avaliando `0 - vDesc + vOutro` (criando base tributável inexistente) nem replicar `ICMSTot/vNF` em cada linha; é **expor a ausência como célula vazia (`None` / `""`)**.
+4. **Exceção legítima preservada (item único, `det.len() == 1`)** — quando a NF-e possui apenas 1 item, `ICMSTot/vNF` (ou `total/vNFTot`) representa o valor legal da operação daquele único item. Essa exceção permanece restrita exclusivamente a `!multi_item`.
+
+### 2. Regra de Cálculo e Pipeline no `read-xml`
+
+- **CT-e / GTV-e / CT-e Simplificado / CT-e OS (Item único `1`)**: igual ao valor total da prestação (`<vPrest><vTPrest>`, `<total><vTPrest>` ou soma de `<detGTV><infEspecie><vEspecie>`). Ausente ou tag vazia (`<vTPrest/>`) permanece célula vazia; `0.00` explícito permanece `0.0`.
+- **NF-e / NFC-e com 1 item (`det.len() == 1`)**: `Valor Total : NF (Todos) SOMA` e `Valor da Nota Proporcional : NF Item (Todos) SOMA` recebem `vNF` (se declarado), ou o valor próprio do item (`det/vItem` -> `VB01-10`), ou vazio se ambos faltarem.
+- **NF-e / NFC-e com múltiplos itens (`det.len() > 1`)**:
+  - **Linha sintética `Item 0` (totalizador)**: `Valor Total : NF (Todos) SOMA = vNF` (ou soma dos itens válidos se `vNF` ausente, ou vazio se nenhum total existir), `Valor da Nota Proporcional : NF Item (Todos) SOMA = 0.0` (quando há total conhecido, senão vazio), campos comuns preservados (ou `*DIVERSOS*`) e campos exclusivos de item vazios.
+  - **Linhas `1..N`**: `Valor Total : NF (Todos) SOMA = 0.0` (quando há total conhecido, senão vazio) e `Valor da Nota Proporcional : NF Item (Todos) SOMA` calculado na prioridade:
+    1. **Gate de existência própria (`nfe_item_tem_valor`)**: o item precisa possuir `det/vItem` ou `prod/vProd` explícitos no XML. Sem ambos, a célula permanece **vazia (`None`)** e o item entra com peso `0.0` na soma de rateio (sem contaminar os demais itens).
+    2. **Valor base (`nfe_item_vb01_base`)**: usa `det/vItem`; se ausente, exige `vProd` declarado e compõe `VB01-10` / `W16-10` (respeitando `indTot=0`, `veicProd/tpOp=2` da regra `VB01-20` e `indDeduzDeson=1`, mantendo `IBS`/`CBS`/`IS` fora em 2026).
+    3. **Ajuste a `vNF` (`nfe_chunk_proportional_values`)**: se `|Soma(base) - vNF| <= R$ 0,02` (tolerância de arredondamento), mantém o valor exato de cada item válido; se `> R$ 0,02`, aplica rateio proporcional `base * (vNF / Soma(base))` somente entre itens que possuem valor próprio.
+
+### 3. Exemplos Didáticos (Dados Fictícios)
+
+#### Exemplo 1 — Caso Normal: Composição `VB01-10` e `det/vItem` com `Item 0`
+
+Uma NF-e multi-item (`vNF = R$ 1.138,00`) possui:
+- **Item 1**: `vProd = 1.000,00`, `vDesc = 20,00`, `vFrete = 50,00`, `vOutro = 10,00`, `vIPI = 60,00`, `IBSCBS/IS` destacados em 2026 (não somam) -> `VB01-10 = 1.000 - 20 + 50 + 10 + 60 = 1.100,00`.
+- **Item 2**: `vProd = 38,00` e `<vItem>38.00</vItem>` explícito -> usa `38,00`.
+- **Item 3**: `vProd = 250,00` com `indTot = 0` (brinde que não compõe o total da nota) -> `0,00` real.
+
+| Linha | `Número do Item` | `Valor Total : NF (Todos) SOMA` | `Valor da Nota Proporcional : NF Item (Todos) SOMA` | Regra aplicada |
+| :--- | :---: | :---: | :---: | :--- |
+| Totalizador | `0` | `1138.0` | `0.0` | `vNF` na linha `0`; proporcional zerado |
+| Item 1 | `1` | `0.0` | `1100.0` | Fórmula `VB01-10`/`W16-10` (`IBS`/`CBS`/`IS` excluídos) |
+| Item 2 | `2` | `0.0` | `38.0` | Prioridade oficial `det/vItem` |
+| Item 3 | `3` | `0.0` | `0.0` | `vProd` existe, `indTot=0` zera contribuição |
+
+#### Exemplo 2 — Caso Extremo: Item Sem `vProd`/`det/vItem`, Mas Com Acessórios (`vOutro`/`vDesc`)
+
+Considere uma NF-e não conforme (`vNF = R$ 100,00`) com 2 itens:
+- **Item 1**: `vProd = 100,00`.
+- **Item 2**: **sem** `<vProd>` e **sem** `<vItem>`, porém com `<vDesc>5.00</vDesc>` e `<vOutro>8.00</vOutro>`.
+
+Se um parser ingênuo avaliasse `0 - 0 + 8.00 = 8.00` (ou `100.0 + 8.0 = 108.0` no denominador do rateio), inventaria **`7,41`** para o Item 2 e distorceria o Item 1 para **`92,59`**. O `read-xml` isola o item sem base própria:
+
+| Linha | `Número do Item` | `Valor Total : NF (Todos) SOMA` | `Valor da Nota Proporcional : NF Item (Todos) SOMA` | Resultado em `read-xml` e `read-xml audit` |
+| :--- | :---: | :---: | :---: | :--- |
+| Totalizador | `0` | `100.0` | `0.0` | Exige linha `0` no layout Receita (`NFe.item0_ausente_csv` se faltar) |
+| Item 1 | `1` | `0.0` | `100.0` | Sem contaminação no rateio (`100.0`, nunca `92.59`) |
+| Item 2 | `2` | `0.0` | *(célula vazia)* | Ausência preservada; auditoria reprova se houver `7.41` ou `0.00` |
+
+#### Exemplo 3 — Os Três Estados na Prática (`<vProd/>` vazio vs. `<vProd>0.00</vProd>` vs. `<vNF>` ausente)
+
+| Cenário XML | CSV gerado (`-r` e `-rb`) | Validação do `read-xml audit` |
+| :--- | :--- | :--- |
+| `<vProd/>` ou tag ausente (multi-item, mesmo com `vOutro=12.00`) | Célula vazia `""` | Aceita apenas `""`; **reprova** `0.00` ou valor inventado |
+| `<vProd>0.00</vProd>` explícito | `0.0` (zero real) | Aceita `0.00`; **reprova** célula vazia `""` |
+| Multi-item sem `<vNF>` e sem `<vProd>`/`<vItem>` em nenhum item | `Item 0` e itens `1..N` com `""` em `Valor Total` e `Valor Prop.` | Aceita apenas `""`; **reprova** `0.00` fabricado |
+| Multi-item sem `<vNF>`, com `<vProd>` `100.00` e `50.00` | `Item 0` soma `150.0` / `0.0`; itens `0.0` / `100.0` e `50.0` | Aceita soma fiel dos itens válidos |
+| Item único (`det.len() == 1`) sem `vProd` e com `vNF = 50.00` | `Item 1`: `50.0` / `50.0` | Exceção legal preservada (`vNF` = valor da operação única) |
+| Item único (`det.len() == 1`) sem `vProd` e sem `vNF` | `Item 1`: `""` / `""` | Aceita apenas `""`; **reprova** `0.00` |
+
+### 4. Blindagem por Testes Automatizados e de Regressão
+
+A exatidão, precisão, paridade (`-catr` vs `-catrb`) e alinhamento com o `read-xml audit` são garantidos continuamente pelas suítes:
+
+- **`tests/valor_proporcional_fidelidade.rs`** — testa 11 notas fiscais cobrindo todos os cenários: item sem `vProd` com acessórios (`vOutro`/`vDesc`/`vFrete`), distinção dos 3 estados (`<vProd/>` vs `0.00` vs ausente), ausência de `<vNF>` (com e sem `vProd`), item único (com `vNF`, sem `vNF` e `0.00`), rateio `> R$ 0,02` sem contaminação, tolerância `<= R$ 0,02` sem rescaling, nota totalmente zerada (`0.00`), adulterações detectadas pelo `read-xml audit`, processamento em lote de **1.000 itens** e paridade byte a byte entre `-catr` e `-catrb`.
+- **`tests/valor_proporcional_ausente.rs`** — verifica obrigatoriedade da linha `Item 0`, `Valor Total SOMA = 0.0` nos itens `1..N` e detecção de CSVs adulterados pelo motor de auditoria.
+- **`tests/legislacao_nov_2026.rs`** — valida `W16-10`/`VB01-10`, `indTot=0`, `VB01-20` (`veicProd/tpOp=2`), dedução condicional `indDeduzDeson=1`, `PISST`/`COFINSST` (`indSoma=1`) e exclusão de `IBS`/`CBS`/`IS` da base em 2026.
+- **`src/export/receita.rs` (`tests_receita`)** — testes unitários para `nfe_item_vb01_base`, `nfe_chunk_proportional_values`, `colapsar`, `ICMS61`, `ICMSOutraUF` e arredondamento monetário.
 
 ## Instalação
 
