@@ -3,8 +3,8 @@ use std::process::ExitCode;
 
 use read_xml::*;
 
-fn run_audit(args: &AuditArgs) -> XmlParserResult<()> {
-    audit::run(args)
+fn run_audit(args: &AuditArgs, dv_config: DvConfig) -> XmlParserResult<()> {
+    audit::run(args, dv_config)
 }
 
 fn main() -> ExitCode {
@@ -34,7 +34,7 @@ fn run(arguments: &Arguments) -> XmlParserResult<()> {
     let timer = ExecutionTime::start();
 
     if let Some(RootCommand::Audit(audit_args)) = &arguments.command {
-        let res = run_audit(audit_args);
+        let res = run_audit(audit_args, DvConfig::from_args(arguments));
         if arguments.time {
             eprintln!("Elapsed time: {}", timer.get_elapsed_time());
         }

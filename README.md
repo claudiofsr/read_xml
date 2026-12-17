@@ -145,6 +145,10 @@ cargo install --path=.
 | `-a, --avoid` | Evita gerar planilhas `.xlsx` |
 | `--memory-mode <MODE>` | Modo de memória do Excel: `constant`, `low` (padrão) ou `memory` |
 | `-b, --buffer` | Execução *out-of-core* em disco para lotes gigantes (50 GB+ ZIPs, milhões de XMLs) |
+| `--dv-chaves[=true|false]` | Verifica dígitos verificadores das chaves de acesso (padrão: `true`) |
+| `--dv-cnpjs[=true|false]` | Verifica dígitos verificadores dos CNPJs (padrão: `true`) |
+| `--dv-cpfs[=true|false]` | Verifica dígitos verificadores dos CPFs (padrão: `true`) |
+| `--sem-dv` | Desativa todas as verificações de dígito verificador (chaves, CNPJs e CPFs) |
 | `-r, --receita` | Converte saída de CT-e e NF-e para o layout de 56 colunas |
 | `-f, --filtro <ARQUIVO>` | Filtra documentos pelas chaves de 44 caracteres (numéricas ou alfanuméricas) |
 | `--diversos` | Com `-r`: usa `*DIVERSOS*` em CT-es com 2+ NF-es vinculadas |
@@ -246,6 +250,7 @@ read_xml/
 │   ├── out_of_core_diversos.rs              # Paridade memoria vs `-b` com `--diversos` e chaves sem aspas
 │   ├── partition_sources_sequential.rs      # Contrato sequencial do Central Directory e paridade XML solto
 │   ├── valor_proporcional_ausente.rs        # Exposicao de ausencia sem vProd/vItem e obrigatoriedade de Item 0
+│   ├── dv_verification.rs                   # Verificacao nao destrutiva de DVs, paridade -b e --sem-dv
 │   └── valor_proporcional_fidelidade.rs     # Suite completa (11 notas + lote 1.000 itens) de fidelidade VB01-10
 └── src/
     ├── main.rs                              # Ponto de entrada CLI (ExitCode) e configuracao de threads Rayon
@@ -272,6 +277,7 @@ read_xml/
     │   ├── cnpj.rs                          # `Cnpj` alfanumerico em pilha (IN RFB 2.229/2024)
     │   ├── colecao_fiscal.rs                # Repositorio unificado (`ColecaoFiscal`) e ordenacao contabil
     │   ├── cpf.rs                           # `Cpf` em pilha com validacao DV e formatacao
+    │   ├── dv_check.rs                      # Verificacao nao destrutiva de DV (Chave, CNPJ, CPF)
     │   ├── event.rs                         # Vinculacao de eventos e cancelamentos homologados
     │   ├── graph.rs                         # DSU compacto estratificado por `ModeloDoc` (`O(V)`)
     │   ├── information.rs                   # Enum `Information` e despacho por tag raiz XML

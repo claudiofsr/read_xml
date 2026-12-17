@@ -33,6 +33,7 @@ src/
 │   ├── cnpj.rs                # Tipo Cnpj em pilha (alfanumerico, IN RFB 2.229/2024)
 │   ├── colecao_fiscal.rs      # Repositorio consolidado (ColecaoFiscal) e ordenacao
 │   ├── cpf.rs                 # Tipo Cpf em pilha (validacao DV e formatacao)
+│   ├── dv_check.rs            # Verificacao nao destrutiva de DV (Chave, CNPJ, CPF)
 │   ├── event.rs               # Vinculacao de eventos e cancelamentos
 │   ├── graph.rs               # Algoritmo DSU compacto estratificado por modelo
 │   ├── information.rs         # Despachante de parsers (Information / StructExtension)

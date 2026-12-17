@@ -23,7 +23,7 @@ pub use dsu::{
 
 use crate::{
     Arguments, AuditArgs, AuditCommand, AuditGraphArgs, AuditKeyArgs, AuditOptions,
-    AuditSampleArgs, XmlParserError, XmlParserResult, splitmix64,
+    AuditSampleArgs, DvConfig, XmlParserError, XmlParserResult, splitmix64,
 };
 use compare::{
     AuditCtx, CsvData, DocAuditOutcome, auditar_cancelado, auditar_cte, auditar_nfe,
@@ -31,12 +31,12 @@ use compare::{
 };
 use index::{DocIndex, DocKind, doc_kind_from_key, index_sources, normalize_key, valid_key};
 
-pub fn run(audit: &AuditArgs) -> XmlParserResult<()> {
+pub fn run(audit: &AuditArgs, dv_config: DvConfig) -> XmlParserResult<()> {
     match &audit.command {
-        Some(AuditCommand::Chave(args)) => run_chave(args, &audit.options),
-        Some(AuditCommand::Amostra(args)) => run_amostra(args, &audit.options),
-        Some(AuditCommand::Grafo(args)) => run_grafo(args, &audit.options),
-        None => run_direct(&audit.options),
+        Some(AuditCommand::Chave(args)) => run_chave(args, &audit.options, dv_config),
+        Some(AuditCommand::Amostra(args)) => run_amostra(args, &audit.options, dv_config),
+        Some(AuditCommand::Grafo(args)) => run_grafo(args, &audit.options, dv_config),
+        None => run_direct(&audit.options, dv_config),
     }
 }
 
@@ -506,7 +506,11 @@ fn parse_chave_tokens(
     Ok((keys, opts))
 }
 
-fn run_chave(args: &AuditKeyArgs, base_opts: &AuditOptions) -> XmlParserResult<()> {
+fn run_chave(
+    args: &AuditKeyArgs,
+    base_opts: &AuditOptions,
+    dv_config: DvConfig,
+) -> XmlParserResult<()> {
     let (keys, opts) = parse_chave_tokens(&args.args, base_opts)?;
     if opts.inspecionar_xml {
         return run_inspect_xml(&keys, &opts);
@@ -543,11 +547,16 @@ fn run_chave(args: &AuditKeyArgs, base_opts: &AuditOptions) -> XmlParserResult<(
         csv: &csv,
         options: &opts,
         parser_args: &parser_args,
+        dv_config,
     };
     execute_audit_batch(&keys, &index, &grupos, grafo.as_ref(), &ctx)
 }
 
-fn run_amostra(args: &AuditSampleArgs, base_opts: &AuditOptions) -> XmlParserResult<()> {
+fn run_amostra(
+    args: &AuditSampleArgs,
+    base_opts: &AuditOptions,
+    dv_config: DvConfig,
+) -> XmlParserResult<()> {
     let n = base_opts.amostra.ok_or_else(|| {
         XmlParserError::InvalidDocument("informe a quantidade com -a / -n <N>".into())
     })?;
@@ -607,11 +616,16 @@ fn run_amostra(args: &AuditSampleArgs, base_opts: &AuditOptions) -> XmlParserRes
         csv: &csv,
         options: base_opts,
         parser_args: &parser_args,
+        dv_config,
     };
     execute_audit_batch(&keys, &index, &grupos, grafo.as_ref(), &ctx)
 }
 
-fn run_grafo(args: &AuditGraphArgs, base_opts: &AuditOptions) -> XmlParserResult<()> {
+fn run_grafo(
+    args: &AuditGraphArgs,
+    base_opts: &AuditOptions,
+    dv_config: DvConfig,
+) -> XmlParserResult<()> {
     let (mut keys, opts) = parse_chave_tokens(&args.args, base_opts)?;
     for k in &keys {
         if doc_kind_from_key(k) != Some(DocKind::Cte) {
@@ -694,11 +708,12 @@ fn run_grafo(args: &AuditGraphArgs, base_opts: &AuditOptions) -> XmlParserResult
         csv: &csv,
         options: &opts,
         parser_args: &parser_args,
+        dv_config,
     };
     execute_audit_batch(&keys, &index, &grupos, graph_opt, &ctx)
 }
 
-fn run_direct(options: &AuditOptions) -> XmlParserResult<()> {
+fn run_direct(options: &AuditOptions, dv_config: DvConfig) -> XmlParserResult<()> {
     if options.inspecionar_xml {
         let mut keys = Vec::with_capacity(options.keys.len());
         for rk in &options.keys {
@@ -707,13 +722,13 @@ fn run_direct(options: &AuditOptions) -> XmlParserResult<()> {
         return run_inspect_xml(&keys, options);
     }
     if !options.keys.is_empty() {
-        return run_chave(&AuditKeyArgs::default(), options);
+        return run_chave(&AuditKeyArgs::default(), options, dv_config);
     }
     if options.grafo {
-        return run_grafo(&AuditGraphArgs::default(), options);
+        return run_grafo(&AuditGraphArgs::default(), options, dv_config);
     }
     if options.amostra.is_some() {
-        return run_amostra(&AuditSampleArgs::default(), options);
+        return run_amostra(&AuditSampleArgs::default(), options, dv_config);
     }
     let mut root_cmd = Arguments::command();
     if let Some(sub) = root_cmd.find_subcommand_mut("audit") {

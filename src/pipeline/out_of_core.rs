@@ -24,11 +24,11 @@ use std::{
 };
 
 use crate::{
-    Arguments, CachedCompNfeSummary, CsvWriter, CteComponents, DocsFiscais, ExcelMemoryMode,
-    FiscalSampler, InfoExtension, Information, MultiProgressBar, OutputFilename, ReceitaOptions,
-    SampleConfig, SanitizeSliceExt, SanitizeText, UniqueIdentification, XmlParserResult,
-    adicionar_eventos_cte, adicionar_eventos_nfe, aplicar_nomes_canonicos, cmp_info_cte,
-    cmp_info_efin, cmp_info_nfe, consolidate_ncm_items, consolidate_payer_items,
+    Arguments, CachedCompNfeSummary, CsvWriter, CteComponents, DocsFiscais, DvConfig, DvReport,
+    ExcelMemoryMode, FiscalSampler, InfoExtension, Information, MultiProgressBar, OutputFilename,
+    ReceitaOptions, SampleConfig, SanitizeSliceExt, SanitizeText, UniqueIdentification,
+    XmlParserResult, adicionar_eventos_cte, adicionar_eventos_nfe, aplicar_nomes_canonicos,
+    cmp_info_cte, cmp_info_efin, cmp_info_nfe, consolidate_ncm_items, consolidate_payer_items,
     convert_cte_to_receita, convert_nfe_chunk_to_receita, for_each_xml_input, get_xml_serialized,
     partition_sources_with_xml,
     pipeline::{
@@ -40,7 +40,8 @@ use crate::{
             SpillEFinanceira, SpillNfe, encode_framed, read_vec_zst, shard_index, write_vec_zst,
         },
     },
-    resolve_canonical_map, show_docs, sort_receita_rows, vote_cte_names, write_xlsx_from_iter,
+    resolve_canonical_map, show_docs, sort_receita_rows, verify_ctes_dv, verify_efin_dv,
+    verify_nfes_dv, vote_cte_names, write_xlsx_from_iter,
     xml_structs::{
         cancelamento_cte::InfoCteCancel, cancelamento_nfe::InfoNfeCancel, cte::InfoCte,
         cte_evento::InfoCteEvento, efinanceira::InfoEFinanceira, nfe::InfoNfe,
@@ -315,6 +316,9 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
     let mut nfe_summaries: Vec<NfeDocSummary> = Vec::new();
     let mut cte_contrib_votes: HashMap<String, HashMap<String, usize>> = HashMap::new();
     let mut cte_part_votes: HashMap<String, HashMap<String, usize>> = HashMap::new();
+    let dv_config = DvConfig::from_args(arguments);
+    let dv_cap = if arguments.verbose { 100 } else { 10 };
+    let mut dv_report = DvReport::default();
 
     for p in 0..NUM_SHARDS {
         let raw_ctes: Vec<SpillCte> = read_vec_zst(&spill.file(&format!("raw_cte_{p:03}.zst")))?;
@@ -328,6 +332,7 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
             adicionar_eventos_cte(&mut ctes, &ev_ctes, &canc_ctes);
             let mut ctes = ctes.get_unique_id();
             ctes.par_iter_mut().for_each(InfoCte::get_unique_elements);
+            dv_report.merge(verify_ctes_dv(&ctes, dv_config, arguments.verbose), dv_cap);
 
             counts.ctes_total += ctes.len();
             counts.ctes_cancelados += ctes.iter().filter(|c| c.is_canceled()).count();
@@ -386,6 +391,7 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
             adicionar_eventos_nfe(&mut nfes, &ev_nfes, &canc_nfes);
             let mut nfes = nfes.get_unique_id();
             nfes.par_iter_mut().for_each(InfoNfe::get_unique_elements);
+            dv_report.merge(verify_nfes_dv(&nfes, dv_config, arguments.verbose), dv_cap);
 
             counts.nfes_itens += nfes.len();
             let mut shard_docs: HashMap<&str, usize> = HashMap::new();
@@ -454,6 +460,7 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
         if !raw_ef.is_empty() {
             let efs: Vec<InfoEFinanceira> = raw_ef.into_iter().map(InfoEFinanceira::from).collect();
             let efs = efs.get_unique_id();
+            dv_report.merge(verify_efin_dv(&efs, dv_config, arguments.verbose), dv_cap);
             counts.efin_total += efs.len();
             let spill_out: Vec<SpillEFinanceira> =
                 efs.into_iter().map(SpillEFinanceira::from).collect();
@@ -570,6 +577,7 @@ pub fn run_out_of_core(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParse
     }
 
     print_execution_summary(&counts, &generated_files);
+    dv_report.print_report(dv_config);
     Ok(())
 }
 

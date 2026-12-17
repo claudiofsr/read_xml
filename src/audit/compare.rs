@@ -15,8 +15,8 @@ use std::{
 };
 
 use crate::{
-    Arguments, AuditOptions, CteAuditGraph, Information, XmlBufReadExt, XmlParserError,
-    XmlParserResult,
+    Arguments, AuditOptions, CteAuditGraph, DvConfig, DvReport, Information, XmlBufReadExt,
+    XmlParserError, XmlParserResult,
     audit::index::{DocEntry, doc_kind_from_key, normalize_key, valid_key},
     get_xml_serialized_from_bytes, lookup_cst_oficial_desc, lookup_cst_pis_cofins_desc,
     nfe_chunk_proportional_values,
@@ -31,6 +31,7 @@ pub struct AuditCtx<'a> {
     pub csv: &'a CsvData,
     pub options: &'a AuditOptions,
     pub parser_args: &'a Arguments,
+    pub dv_config: DvConfig,
 }
 
 pub struct DocAuditOutcome {
@@ -1142,6 +1143,28 @@ fn fmt_cst_xml_state(code: Option<u8>, state: TagState) -> (Option<String>, Stri
     }
 }
 
+fn append_dv_alerts(out: &mut Vec<String>, cfg: DvConfig, report: &DvReport) {
+    if !cfg.any() || !report.has_invalid() {
+        return;
+    }
+    out.push("\n  ⚠️ Digito Verificador (DV) invalido no XML:".to_string());
+    if cfg.chaves {
+        for s in &report.amostras_chaves {
+            out.push(format!("    - chave ({s})"));
+        }
+    }
+    if cfg.cnpjs {
+        for s in &report.amostras_cnpjs {
+            out.push(format!("    - CNPJ ({s})"));
+        }
+    }
+    if cfg.cpfs {
+        for s in &report.amostras_cpfs {
+            out.push(format!("    - CPF ({s})"));
+        }
+    }
+}
+
 fn append_full_xml_section(out: &mut Vec<String>, bytes: &[u8]) {
     out.push("\n  --- XML original completo (fonte da verdade) ---".to_string());
     out.push(
@@ -1758,6 +1781,10 @@ pub fn auditar_nfe(
         append_full_xml_section(&mut out, &bytes);
     }
 
+    let mut dv_rep = DvReport::default();
+    dv_rep.check_nfe_doc(first, ctx.dv_config, 20);
+    append_dv_alerts(&mut out, ctx.dv_config, &dv_rep);
+
     let res_msg = if div == 0 {
         "✅ sem divergencias".to_string()
     } else {
@@ -2256,6 +2283,10 @@ pub fn auditar_cte(
     if options.mostrar_xml_completo && (!only_diff || div > 0) {
         append_full_xml_section(&mut out, &bytes);
     }
+
+    let mut dv_rep = DvReport::default();
+    dv_rep.check_cte(&info, ctx.dv_config, 20);
+    append_dv_alerts(&mut out, ctx.dv_config, &dv_rep);
 
     let res_msg = if div == 0 {
         "✅ sem divergencias".to_string()

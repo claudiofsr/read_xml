@@ -7,15 +7,15 @@ use indicatif::MultiProgress;
 use std::{cell::RefCell, path::PathBuf, sync::Mutex};
 
 use crate::{
-    Arguments, ColecaoFiscal, DocsFiscais, ExcelMemoryMode, FiscalSampler, MultiProgressBar,
-    OutputFilename, ReceitaOptions, SampleConfig, SanitizeSliceExt, XmlParserResult,
-    adicionar_eventos_cte, adicionar_eventos_nfe, ctes_to_receita, for_each_xml_input,
-    get_xml_serialized, nfes_to_receita, partition_sources_with_xml,
+    Arguments, ColecaoFiscal, DocsFiscais, DvConfig, ExcelMemoryMode, FiscalSampler,
+    MultiProgressBar, OutputFilename, ReceitaOptions, SampleConfig, SanitizeSliceExt,
+    XmlParserResult, adicionar_eventos_cte, adicionar_eventos_nfe, ctes_to_receita,
+    for_each_xml_input, get_xml_serialized, nfes_to_receita, partition_sources_with_xml,
     pipeline::{
         ExecutionCounts, GeneratedFileSummary, exportar_csv, exportar_xlsx,
         print_execution_summary, sanitize_slice,
     },
-    retain_events_for_sampled_docs,
+    retain_events_for_sampled_docs, verify_colecao_fiscal_dv,
 };
 
 pub fn run_in_memory(zip_paths: &[PathBuf], arguments: &Arguments) -> XmlParserResult<()> {
@@ -208,6 +208,8 @@ pub fn process_and_export_docs(
 
     docs_fiscais.unique();
     docs_fiscais.sort();
+    let dv_config = DvConfig::from_args(arguments);
+    let dv_report = verify_colecao_fiscal_dv(&docs_fiscais, dv_config, arguments.verbose);
     docs_fiscais.get_correlations(arguments);
 
     let counts =
@@ -423,5 +425,6 @@ pub fn process_and_export_docs(
         );
     }
     print_execution_summary(&counts, &generated_files);
+    dv_report.print_report(dv_config);
     Ok(())
 }

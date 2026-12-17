@@ -264,6 +264,46 @@ pub struct Arguments {
     #[arg(short('w'), long("wipe_terminal"), default_value_t = false)]
     pub wipe_terminal: bool,
 
+    /// Verify check digits (DV) of 44-char access keys (use --dv-chaves=false to disable)
+    #[arg(
+        long = "dv-chaves",
+        default_value_t = true,
+        default_missing_value = "true",
+        num_args = 0..=1,
+        require_equals = true,
+        action = ArgAction::Set,
+        global = true
+    )]
+    pub dv_chaves: bool,
+
+    /// Verify check digits (DV) of CNPJs (use --dv-cnpjs=false to disable)
+    #[arg(
+        long = "dv-cnpjs",
+        default_value_t = true,
+        default_missing_value = "true",
+        num_args = 0..=1,
+        require_equals = true,
+        action = ArgAction::Set,
+        global = true
+    )]
+    pub dv_cnpjs: bool,
+
+    /// Verify check digits (DV) of CPFs (use --dv-cpfs=false to disable)
+    #[arg(
+        long = "dv-cpfs",
+        default_value_t = true,
+        default_missing_value = "true",
+        num_args = 0..=1,
+        require_equals = true,
+        action = ArgAction::Set,
+        global = true
+    )]
+    pub dv_cpfs: bool,
+
+    /// Disable all check digit (DV) verifications (keys, CNPJs and CPFs)
+    #[arg(long = "sem-dv", default_value_t = false, global = true)]
+    pub sem_dv: bool,
+
     /// Show intermediate runtime messages
     #[arg(short('v'), long("verbose"), default_value_t = false)]
     pub verbose: bool,
@@ -608,6 +648,31 @@ mod audit_cli_tests {
         assert_eq!(audit.options.min_itens_val(), 3);
         assert!((audit.options.porcentagem_val() - 20.0).abs() < f64::EPSILON);
         assert_eq!(audit.options.xml, vec![PathBuf::from("xmls")]);
+    }
+
+    #[test]
+    fn parses_dv_flags_with_defaults_false_and_sem_dv() {
+        let def = Arguments::try_parse_from(["read-xml"]).unwrap();
+        assert!(def.dv_chaves && def.dv_cnpjs && def.dv_cpfs && !def.sem_dv);
+
+        let off = Arguments::try_parse_from([
+            "read-xml",
+            "--dv-chaves=false",
+            "--dv-cnpjs=false",
+            "--dv-cpfs=false",
+        ])
+        .unwrap();
+        assert!(!off.dv_chaves && !off.dv_cnpjs && !off.dv_cpfs);
+
+        let sem = Arguments::try_parse_from([
+            "read-xml",
+            "audit",
+            "-k",
+            "35260111111111000191550010000001231000000123",
+            "--sem-dv",
+        ])
+        .unwrap();
+        assert!(sem.sem_dv);
     }
 
     #[test]
