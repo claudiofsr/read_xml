@@ -162,6 +162,7 @@ cargo install --path=.
 | `-s, --structure <XML>` | Infere e imprime struct Rust compatível com `serde` |
 | `-n, --nodes <XML>` | Lista todos os caminhos e nós de um arquivo XML |
 | `-t, --time` | Exibe o tempo total de execução no `stderr` |
+| `-X, --exemplos` | Exibe exemplos típicos e completos de uso |
 
 ### 2. Auditoria Nativa (`read-xml audit`)
 
@@ -188,6 +189,7 @@ Compara o CSV gerado diretamente contra o XML original (dentro dos `.zip`s ou so
 | `--resumo-colunas` | Exibe ranking das colunas com maior número de divergências |
 | `--collapse-spaces` / `--strict-spaces` | Controla tolerância a múltiplos espaços consecutivos |
 | `-q, --quiet` / `--fail-fast` | Saída compacta / interrompe na primeira divergência |
+| `-X, --exemplos` | Exibe exemplos típicos e completos de uso da auditoria |
 
 ### Exemplos Práticos (com chaves fictícias)
 

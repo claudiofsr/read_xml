@@ -137,6 +137,20 @@ fn test_audit_flags_diretas_csv_xml_tokens_e_exibicao_xml() {
     assert!(stdout_t.contains("XML original completo (fonte da verdade)"));
     assert!(stdout_t.contains("xmlns=\"http://www.portalfiscal.inf.br/nfe\""));
 
+    // 2b. Exemplos (-X) na raiz e em audit
+    let out_ex_root = Command::new(bin).arg("-X").output().unwrap();
+    assert!(out_ex_root.status.success());
+    let ex_root = String::from_utf8_lossy(&out_ex_root.stdout);
+    assert!(ex_root.contains("EXEMPLOS TIPICOS E COMPLETOS DE USO"));
+    assert!(ex_root.contains("cruzamento-fiscal"));
+
+    let out_ex_audit = Command::new(bin).args(["audit", "-X"]).output().unwrap();
+    assert!(out_ex_audit.status.success());
+    assert!(
+        String::from_utf8_lossy(&out_ex_audit.stdout)
+            .contains("EXEMPLOS TIPICOS E COMPLETOS DE AUDITORIA")
+    );
+
     // 3. --inspecionar-xml sem CSV
     let out_inspect = Command::new(bin)
         .args(["audit", "-k", k_nfe, "-x"])

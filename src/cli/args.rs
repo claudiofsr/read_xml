@@ -304,6 +304,10 @@ pub struct Arguments {
     #[arg(long = "sem-dv", default_value_t = false, global = true)]
     pub sem_dv: bool,
 
+    /// Show typical and complete usage examples
+    #[arg(short('X'), long("exemplos"), default_value_t = false, global = true)]
+    pub exemplos: bool,
+
     /// Show intermediate runtime messages
     #[arg(short('v'), long("verbose"), default_value_t = false)]
     pub verbose: bool,
@@ -318,6 +322,14 @@ impl Arguments {
     /// (`--generate`, `--structure`, `--nodes`) já foi executada com sucesso.
     pub fn build() -> XmlParserResult<Option<Arguments>> {
         let args: Arguments = Arguments::parse();
+        if args.exemplos {
+            match &args.command {
+                Some(RootCommand::Audit(_)) => print_audit_examples(),
+                None => print_examples(),
+            }
+            return Ok(None);
+        }
+
         if args.csv && !args.delimiter.is_ascii() {
             return Err(crate::XmlParserError::InvalidDocument(format!(
                 "delimitador CSV invalido '{}': o formato CSV aceita apenas 1 byte ASCII",
@@ -359,6 +371,101 @@ impl Arguments {
         eprintln!("Generating completion file for {gnt:?}...");
         generate(gnt, &mut cmd, cmd_name, &mut stdout);
     }
+}
+
+const GENERAL_EXAMPLES: &str = "\
+EXEMPLOS TIPICOS E COMPLETOS DE USO (dados ficticios)
+
+1) Extracao padrao no layout da Receita Federal (56 colunas):
+   # Em memoria (maxima velocidade para lotes pequenos/medios; -a evita XLSX):
+   read-xml -catr --collapse-spaces
+
+   # Out-of-core em disco (-b: ideal para .zips de 50+ GB e milhoes de XMLs):
+   read-xml -catrb --collapse-spaces
+
+   # Gerando CSV e XLSX em constant-memory a partir de um diretorio/ZIP especifico:
+   read-xml -cr --memory-mode constant -p pasta_xmls/
+
+2) Amostragem estratificada em streaming (--amostragem):
+   # Retem ate 100 docs/tipo (30 maiores em valor + 70 aleatorios com seed fixa):
+   read-xml -catr --amostragem 100 --maiores 30 --seed 1973
+
+   # Retem 50 documentos puramente aleatorios por tipo:
+   read-xml -catr --amostragem 50 --random 50 --seed 42
+
+3) Filtro por chaves de 44 caracteres (-f / --filtro) e chaves ausentes (-e):
+   # Extrai apenas documentos relacionados as chaves listadas (numericas ou alfanumericas):
+   read-xml -catrb -f chaves.txt
+
+   # Salva chaves nao encontradas em stdout (1 por linha, reutilizavel em novo -f):
+   read-xml -catrb -f chaves.txt -e > chaves_nao_encontradas.txt
+
+   # Sem -f: exibe chaves referenciadas por CT-es que faltam no lote:
+   read-xml -tae > ausentes_referenciadas.txt
+
+4) Particionamento de chaves (-l), correlacoes e delimitador CSV (-d):
+   # Gera nfes-00001.txt, ctes-00001.txt com ate 999 chaves por arquivo (ReceitaNet-BX):
+   read-xml -catrb -l 999
+
+   # Exibe mapa completo de correlacoes CT-e <-> NF-e, NCMs e Tomadores:
+   read-xml -ta --exibir-correlacoes
+
+   # Altera delimitador CSV para virgula (ou via variavel DELIMITER_CSV=','):
+   read-xml -cd ',' -r
+
+5) Verificacao de Digitos Verificadores (padrao: ligado) e sanitizacao:
+   # Verificacao nao destrutiva no stderr (mantem CSV/XLSX 100% fieis ao XML):
+   read-xml -catrb --dv-chaves=false --dv-cpfs=false
+   read-xml -catrb --sem-dv
+
+   # Preserva escapes literais (\\n, \\r, \\t) com -k ou colapsa espacos:
+   read-xml -catrk --collapse-spaces
+
+6) Auditoria nativa, inspecao de schemas e nos XML:
+   # Verifica tags XML nao mapeadas nas structs Rust (streaming SAX):
+   read-xml -C -p pasta_xmls/
+
+   # Infere struct Rust serde ou lista caminhos de nos de um XML:
+   read-xml -s nota_ficticia.xml > struct_gerada.rs
+   read-xml -n nota_ficticia.xml
+
+   # Exibe exemplos completos do motor de auditoria XML x CSV:
+   read-xml audit -X
+
+7) Integracao com cruzamento-fiscal:
+   read-xml -catrb --collapse-spaces
+   cruzamento-fiscal -e \"Info do Contribuinte EFD Contribuicoes.csv\"
+";
+
+fn print_examples() {
+    println!(
+        "{} v{} — leitura recursiva em streaming de XMLs fiscais (NF-e/CT-e/e-Financeira)",
+        env!("CARGO_PKG_NAME"),
+        env!("CARGO_PKG_VERSION")
+    );
+    println!("Claudio F S Rodrigues <claudiofsrodrigues@gmail.com>\n");
+    print!("{GENERAL_EXAMPLES}");
+}
+
+fn print_audit_examples() {
+    println!(
+        "{} audit v{} — auditoria independente XML (fonte da verdade) x CSV",
+        env!("CARGO_PKG_NAME"),
+        env!("CARGO_PKG_VERSION")
+    );
+    println!("Claudio F S Rodrigues <claudiofsrodrigues@gmail.com>\n");
+    println!("EXEMPLOS TIPICOS E COMPLETOS DE AUDITORIA (dados ficticios)\n");
+    println!("{AUDIT_EXAMPLES}");
+    println!(
+        "\nOpcoes adicionais uteis:\n  \
+         --mostrar-xml           Exibe blocos XML relevantes indentados mesmo sem divergencia\n  \
+         --collapse-spaces       Aceita diferencas causadas por multiplos espacos consecutivos\n  \
+         --strict-spaces         Exige correspondencia exata de espacos consecutivos\n  \
+         --sem-grafo             Compara apenas chaves literais do proprio XML (sem DSU)\n  \
+         --sem-dv / --dv-*=false Desativa checagem de digitos verificadores na auditoria\n  \
+         -q, --quiet             Saida compacta com balanco final\n  \
+         --fail-fast             Interrompe na primeira divergencia encontrada"
+    );
 }
 
 /// Comandos de nível superior. A ausência de subcomando preserva a CLI histórica.
@@ -648,6 +755,18 @@ mod audit_cli_tests {
         assert_eq!(audit.options.min_itens_val(), 3);
         assert!((audit.options.porcentagem_val() - 20.0).abs() < f64::EPSILON);
         assert_eq!(audit.options.xml, vec![PathBuf::from("xmls")]);
+    }
+
+    #[test]
+    fn parses_exemplos_flag_on_root_and_audit() {
+        let root = Arguments::try_parse_from(["read-xml", "-X"]).unwrap();
+        assert!(root.exemplos && root.command.is_none());
+
+        let audit = Arguments::try_parse_from(["read-xml", "audit", "-X"]).unwrap();
+        assert!(audit.exemplos && matches!(audit.command, Some(RootCommand::Audit(_))));
+
+        let sub = Arguments::try_parse_from(["read-xml", "audit", "chave", "--exemplos"]).unwrap();
+        assert!(sub.exemplos && matches!(sub.command, Some(RootCommand::Audit(_))));
     }
 
     #[test]
