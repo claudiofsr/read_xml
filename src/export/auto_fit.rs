@@ -10,14 +10,16 @@ use serde::Serialize;
 use serde_json::Value;
 use std::sync::LazyLock;
 
-/// Limite de colunas do Excel (XFD).
+/// Limite de colunas do Excel.
 const COLUNAS_MAX_EXCEL: usize = 16_384;
 /// Margem (bordas + botao de filtro) somada a largura util.
 const MARGEM: f64 = 4.0;
+/// Largura mínima e máxima de coluna, em unidades do Excel (largura do dígito "0" da fonte padrão).
 pub const WIDTH_MIN: f64 = 10.0;
 pub const WIDTH_MAX: f64 = 160.0;
 /// Linhas em que o cabecalho pode quebrar.
 const LINHAS_DO_CABECALHO: f64 = 4.0;
+/// Tamanho da fonte padrão do Excel (Calibri 11): referência da unidade de largura.
 const FONTE_PADRAO: f64 = 11.0;
 /// Largura real do digito `0` na Calibri 11 (pixels).
 const PIXELS_DO_DIGITO_PADRAO: f64 = 6.70;
