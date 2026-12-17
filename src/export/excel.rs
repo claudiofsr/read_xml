@@ -15,6 +15,7 @@ use std::path::Path;
 use super::auto_fit::{ColumnFormat, auto_fit};
 
 const MAX_NUMBER_OF_ROWS: usize = 1_000_000;
+const HEADER_ROW_HEIGHT: f64 = 64.0;
 
 /// Extensão para obter os metadados de serialização de cabeçalhos das estruturas.
 pub trait InfoExtension {
@@ -250,7 +251,7 @@ where
         )
     })?;
     worksheet
-        .set_row_height(0, 64)?
+        .set_row_height(0, HEADER_ROW_HEIGHT)?
         .set_row_format(0, header_fmt)?
         .set_freeze_panes(1, 0)?;
     worksheet.deserialize_headers::<T>(0, 0)?;
