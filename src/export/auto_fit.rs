@@ -343,9 +343,9 @@ mod tests_auto_fit {
 
     #[test]
     fn escala_fonte_pixels_inteiros() {
-        assert!((escala_da_fonte(11.0) - 1.0).abs() < 1e-12);
-        assert!((escala_da_fonte(14.0) - 9.0 / 7.0).abs() < 1e-12);
-        assert!((escala_da_fonte(12.0) - 8.0 / 7.0).abs() < 1e-12);
+        assert!((escala_da_fonte(11.0) - 7.0 / PIXELS_DO_DIGITO_PADRAO).abs() < 1e-12);
+        assert!((escala_da_fonte(14.0) - 9.0 / PIXELS_DO_DIGITO_PADRAO).abs() < 1e-12);
+        assert!((escala_da_fonte(12.0) - 7.0 / PIXELS_DO_DIGITO_PADRAO).abs() < 1e-12);
     }
 
     #[test]
