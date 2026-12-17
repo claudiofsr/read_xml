@@ -65,7 +65,7 @@ where
     // "2020-09-04T10:48:18-03:00" -> "202009041048180300"
     let digits = date.as_ref()?.remove_non_digits();
 
-    if digits.chars_count() >= 8 {
+    if digits.len() >= 8 {
         match NaiveDate::parse_from_str(&digits[..8], "%Y%m%d") {
             Ok(dt) => Some(dt),
             Err(why) => {
@@ -85,7 +85,7 @@ where
     T: std::ops::Deref<Target = str>,
 {
     let digits = date.as_ref()?.remove_non_digits();
-    if digits.chars_count() >= 6 {
+    if digits.len() >= 6 {
         let yyyymmdd = format!("{}01", &digits[..6]); // adicionar dia 01
         match NaiveDate::parse_from_str(&yyyymmdd, "%Y%m%d") {
             Ok(dt) => Some(dt),
@@ -151,12 +151,6 @@ pub fn parse_xml_and_print_struct(xml_path: &Path) -> XmlParserResult<()> {
     }
 
     Ok(())
-}
-
-/// Retorna o código do modelo fiscal (posições 20..22) de uma chave de acesso.
-#[inline]
-pub fn key_model(chave: &str) -> Option<&str> {
-    chave.get(20..22)
 }
 
 /// Filtra e ordena chaves únicas cujo [`ModeloDoc`] coincide com `modelo`.

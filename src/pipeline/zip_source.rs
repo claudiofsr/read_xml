@@ -567,24 +567,6 @@ where
     Ok(())
 }
 
-/// Wrapper em bytes sobre [`for_each_xml_input`] para consumidores que operam em `&[u8]`.
-pub fn for_each_xml<F>(
-    source_paths: &[PathBuf],
-    pb: Option<&ProgressBar>,
-    on_xml: F,
-) -> XmlParserResult<()>
-where
-    F: Fn(&str, &[u8]) + Sync,
-{
-    for_each_xml_input(source_paths, pb, |label, input| match input {
-        XmlInput::Bytes(bytes) => on_xml(label, bytes),
-        XmlInput::File(path) => match std::fs::read(path) {
-            Ok(bytes) => on_xml(label, &bytes),
-            Err(err) => eprintln!("Aviso: falha ao ler XML '{label}': {err}"),
-        },
-    })
-}
-
 #[cfg(test)]
 mod tests_zip_source {
     use super::*;

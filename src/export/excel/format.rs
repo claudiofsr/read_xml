@@ -7,7 +7,7 @@
 use rust_xlsxwriter::{Format, FormatAlign, Worksheet};
 use std::collections::HashMap;
 
-use crate::{FORMAT_RULES, REGEX_COLUMN_SET, XmlParserResult};
+use crate::XmlParserResult;
 
 /// Tamanho padrão da fonte para as células de dados.
 pub const FONT_SIZE: f64 = 14.0;
@@ -90,19 +90,9 @@ impl ExcelFormatter {
         for (index, col_name) in column_names.iter().enumerate() {
             let column_number: u16 = index.try_into()?;
 
-            // Determina o formato associado consultando a regra na mesma posição do índice retornado
-            let selected_format = REGEX_COLUMN_SET
-                .matches(col_name)
-                .iter()
-                .next()
-                .and_then(|matched_index| {
-                    // Obtém a regra correspondente de forma segura (O(1))
-                    let rule = FORMAT_RULES.get(matched_index)?;
-                    // Recupera o formato usando a chave de string registrada na regra
-                    self.formats.get(rule.key)
-                })
-                // Se nenhuma regra regex coincidir com o nome da coluna,
-                // aplica explicitamente o tamanho 14 padrão nesta coluna.
+            let selected_format = self
+                .formats
+                .get(crate::column_format_key(col_name))
                 .unwrap_or(default_fmt);
 
             worksheet.set_column_format(column_number, selected_format)?;

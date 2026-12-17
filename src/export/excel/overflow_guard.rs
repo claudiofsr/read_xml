@@ -302,6 +302,33 @@ impl Serializer for FieldClassifier {
     ) -> Result<SeqClassifier, ClassifyError> {
         Ok(SeqClassifier { has_items: true })
     }
+
+    #[inline]
+    fn collect_str<T: ?Sized + std::fmt::Display>(
+        self,
+        value: &T,
+    ) -> Result<FieldKind, ClassifyError> {
+        use std::fmt::Write;
+        struct WsScanner {
+            has_non_ws: bool,
+        }
+        impl Write for WsScanner {
+            #[inline]
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                if !self.has_non_ws && !s.trim().is_empty() {
+                    self.has_non_ws = true;
+                }
+                Ok(())
+            }
+        }
+        let mut scanner = WsScanner { has_non_ws: false };
+        let _ = write!(scanner, "{value}");
+        Ok(if scanner.has_non_ws {
+            FieldKind::NonEmptyText
+        } else {
+            FieldKind::Empty
+        })
+    }
 }
 
 struct SeqClassifier {
@@ -634,6 +661,24 @@ struct GuardStruct<'a, S> {
     esq_texto_nao_vazio: bool,
 }
 
+impl<S: SerializeStruct> GuardStruct<'_, S> {
+    fn flush_skipped_until(&mut self, target_col: usize) -> Result<(), S::Error> {
+        while self.col < target_col {
+            let skipped = self.col;
+            self.col += 1;
+            if skipped > 0
+                && self.kinds.get(skipped - 1) == Some(&ColumnFormat::Text)
+                && self.esq_texto_nao_vazio
+            {
+                self.inner
+                    .serialize_field(self.column_names[skipped], &" ")?;
+            }
+            self.esq_texto_nao_vazio = false;
+        }
+        Ok(())
+    }
+}
+
 impl<S: SerializeStruct> SerializeStruct for GuardStruct<'_, S> {
     type Ok = S::Ok;
     type Error = S::Error;
@@ -652,18 +697,7 @@ impl<S: SerializeStruct> SerializeStruct for GuardStruct<'_, S> {
         };
 
         // Preenche colunas eventualmente omitidas (ex.: skip_serializing_if) entre self.col e col.
-        while self.col < col {
-            let skipped = self.col;
-            self.col += 1;
-            if skipped > 0
-                && self.kinds.get(skipped - 1) == Some(&ColumnFormat::Text)
-                && self.esq_texto_nao_vazio
-            {
-                self.inner
-                    .serialize_field(self.column_names[skipped], &" ")?;
-            }
-            self.esq_texto_nao_vazio = false;
-        }
+        self.flush_skipped_until(col)?;
 
         let kind = value.serialize(FieldClassifier).unwrap_or(FieldKind::Other);
         let bloquear = col > 0
@@ -683,18 +717,7 @@ impl<S: SerializeStruct> SerializeStruct for GuardStruct<'_, S> {
     }
 
     fn end(mut self) -> Result<Self::Ok, Self::Error> {
-        while self.col < self.column_names.len() {
-            let skipped = self.col;
-            self.col += 1;
-            if skipped > 0
-                && self.kinds.get(skipped - 1) == Some(&ColumnFormat::Text)
-                && self.esq_texto_nao_vazio
-            {
-                self.inner
-                    .serialize_field(self.column_names[skipped], &" ")?;
-            }
-            self.esq_texto_nao_vazio = false;
-        }
+        self.flush_skipped_until(self.column_names.len())?;
         self.inner.end()
     }
 }
@@ -774,5 +797,21 @@ mod tests_overflow_guard {
         assert!(row["apos_numero"].is_null());
         assert_eq!(row["so_espacos"], "   ");
         assert!(row["apos_espacos"].is_null());
+    }
+
+    #[test]
+    fn collect_str_classifica_sem_alocar() {
+        assert_eq!(
+            FieldClassifier
+                .collect_str(&format_args!("   \t "))
+                .unwrap(),
+            FieldKind::Empty
+        );
+        assert_eq!(
+            FieldClassifier
+                .collect_str(&format_args!("CT-e {}", 57))
+                .unwrap(),
+            FieldKind::NonEmptyText
+        );
     }
 }

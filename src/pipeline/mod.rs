@@ -14,7 +14,7 @@ pub mod zip_source;
 pub use memory::run_in_memory;
 pub use out_of_core::run_out_of_core;
 pub use zip_source::{
-    XmlInput, for_each_xml, for_each_xml_input, get_xml_entries, partition_sources_with_xml,
+    XmlInput, for_each_xml_input, get_xml_entries, partition_sources_with_xml,
     path_has_ext_ignore_case,
 };
 

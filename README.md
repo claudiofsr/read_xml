@@ -217,25 +217,135 @@ read-xml audit -g -a 50 -s 1973 -c pasta_csv/ -x pasta_xml/ --so-divergentes --r
 
 ```text
 read_xml/
-├── scripts/                          # Scripts auxiliares de auditoria e tabelas oficiais
-├── tests/                            # Testes de integração e regressão (dados fictícios)
+├── .cargo/
+│   └── config.toml                          # Configuracao Cargo (RUST_BACKTRACE=1)
+├── .gitignore                               # Regras de exclusao de artefatos locais/temporarios
+├── Cargo.toml                               # Manifesto da crate, dependencias e perfil release
+├── LICENSE_MIT                              # Licenca MIT atribuida ao autor de rust_xlsxwriter
+├── README.md                                # Documentacao principal, base legal e guia de uso
+├── run_examples.sh                          # Executor auxiliar dos exemplos do rust_xlsxwriter
+├── benches/
+│   └── uniques.rs                           # Benchmark Criterion das estrategias de deduplicacao
+├── scripts/
+│   ├── atualizar_cfop.py                    # Gera src/export/cfop.rs a partir da planilha IT 2023.002
+│   ├── atualizar_ncm.py                     # Baixa JSON Siscomex e gera src/export/ncm.rs hierarquico
+│   ├── auditar-chave.py                     # Auditoria externa Python XML x CSV com grafo DSU independente
+│   ├── auditar-tabelas-oficiais.py          # Audita tabelas locais (NCM/CFOP/CST/Nat) contra fontes oficiais
+│   ├── auditar-valor-proporcional.py        # Compara XML (VB01-10) vs ContAgil vs read-xml nos casos complexos
+│   ├── comparar-receita.py                  # Compara amostras de CSVs da Receita Federal vs read-xml -r
+│   ├── gerar_validacao.py                   # Autogera src/xml_validation.rs e varre tags nao mapeadas
+│   └── verificar-chave.py                   # Auditoria tripla estratificada (XML vs ContAgil vs read-xml)
+├── tests/
+│   ├── audit_cli.rs                         # Integracao da CLI de auditoria (`read-xml audit`) e paridade DSU
+│   ├── chaves_nao_encontradas_estratificadas.rs # Regressao `-e` para modelos 55/65/57/64/67 (-catr vs -catrb)
+│   ├── clean_escapes.rs                     # Limpeza de escapes literais, `--keep-escapes` e `--collapse-spaces`
+│   ├── cli_elapsed_time_stderr.rs           # Garante `-t` no stderr e stdout puro para `--filtro -e`
+│   ├── extremos.rs                          # Casos extremos transversais (chaves, ZIP aninhado, Windows-1252, etc.)
+│   ├── graph_components.rs                  # Testes do grafo DSU compacto e separacao estrita por modelo
+│   ├── legislacao_nov_2026.rs               # Conformidade legal 2026 (W16-10, indTot=0, tpOp=2, RTC, EFD 4.3.7)
+│   ├── out_of_core_diversos.rs              # Paridade memoria vs `-b` com `--diversos` e chaves sem aspas
+│   ├── partition_sources_sequential.rs      # Contrato sequencial do Central Directory e paridade XML solto
+│   ├── valor_proporcional_ausente.rs        # Exposicao de ausencia sem vProd/vItem e obrigatoriedade de Item 0
+│   └── valor_proporcional_fidelidade.rs     # Suite completa (11 notas + lote 1.000 itens) de fidelidade VB01-10
 └── src/
-    ├── main.rs                       # Ponto de entrada (ExitCode) e despacho CLI
-    ├── lib.rs                        # Fachada pública da biblioteca
-    ├── error.rs                      # Definição tipada de erros (XmlParserError)
-    ├── xml_validation.rs             # Varredura SAX para auditoria de tags (-C)
-    ├── audit/                        # Motor nativo de auditoria XML x CSV (`read-xml audit`)
-    │   ├── mod.rs                    # Subcomandos, amostragem estratificada e execução Rayon
-    │   ├── index.rs                  # Indexação pelo Central Directory dos .zip e .xml soltos
-    │   ├── dsu.rs                    # Grafo DSU independente por modelo (for_each_xml_input + Mutex)
-    │   └── compare.rs                # Comparação estrita (Mandamento 02), CSTs e dump XML indentado
-    ├── cli/                          # Argumentos (clap), barras de progresso e nós
-    ├── core/                         # Domínio fiscal (`Chave`, `Cnpj`, `Cpf`, `ModeloDoc`, DSU, eventos, amostragem)
-    ├── pipeline/                     # Motores in-memory e out-of-core (zstd + postcard + k-way merge)
-    ├── export/                       # Exportadores CSV/XLSX, layout 56 colunas e tabelas oficiais
-    ├── utils/                        # Encodings, sanitização, normalização e regex
-    └── xml_structs/                  # Schemas Serde (NF-e, CT-e, GTV-e, CTeSimp, CTeOS, tomador, Eventos, e-Financeira)
+    ├── main.rs                              # Ponto de entrada CLI (ExitCode) e configuracao de threads Rayon
+    ├── lib.rs                               # Fachada publica da biblioteca e re-exportacoes
+    ├── error.rs                             # Enum tipado de erros (`XmlParserError` / `XmlParserResult`)
+    ├── xml_validation.rs                    # Varredura SAX streaming para auditoria de tags (`-C`)
+    ├── example_iso_8859_1.rs                # Testes unitarios de leitura e fallback ISO-8859-1
+    ├── example_utf8.rs                      # Testes unitarios de desserializacao UTF-8
+    ├── example_windows_1252.rs              # Testes unitarios de leitura e fallback Windows-1252
+    ├── audit/
+    │   ├── mod.rs                           # Despacho `read-xml audit`, amostragem estratificada e relatorios
+    │   ├── index.rs                         # Indexacao pelo Central Directory de `.zip` e `.xml` soltos
+    │   ├── dsu.rs                           # Grafo DSU independente por modelo para validar correlacoes
+    │   └── compare.rs                       # Comparacao estrita (Mandamento 02), CSTs e XML indentado
+    ├── cli/
+    │   ├── mod.rs                           # Re-exportacao dos modulos da CLI
+    │   ├── args.rs                          # Definicao de flags e subcomandos (`clap`)
+    │   ├── nodes.rs                         # Listagem de nos e caminhos XML (`-n`)
+    │   └── progress.rs                      # Barras de progresso multi-thread (`indicatif`)
+    ├── core/
+    │   ├── mod.rs                           # Re-exportacao dos modulos de dominio fiscal
+    │   ├── aggregations.rs                  # Consolidacao analitica por NCM e Tomador
+    │   ├── chave.rs                         # `Chave` em pilha (44 bytes, DV Mod 11, CNPJ alfanumerico)
+    │   ├── cnpj.rs                          # `Cnpj` alfanumerico em pilha (IN RFB 2.229/2024)
+    │   ├── colecao_fiscal.rs                # Repositorio unificado (`ColecaoFiscal`) e ordenacao contabil
+    │   ├── cpf.rs                           # `Cpf` em pilha com validacao DV e formatacao
+    │   ├── event.rs                         # Vinculacao de eventos e cancelamentos homologados
+    │   ├── graph.rs                         # DSU compacto estratificado por `ModeloDoc` (`O(V)`)
+    │   ├── information.rs                   # Enum `Information` e despacho por tag raiz XML
+    │   ├── key_filter.rs                    # Filtro de chaves de 44 caracteres (`-f`) e relatorio `-e`
+    │   ├── modelo.rs                        # Catalogo oficial `ModeloDoc` (Tabela 4.1.1 SPED / DF-e)
+    │   └── sampling.rs                      # Amostragem estratificada em streaming (`--amostragem`)
+    ├── export/
+    │   ├── mod.rs                           # Re-exportacao dos exportadores e tabelas fiscais
+    │   ├── cfop.rs                          # Tabela oficial CONFAZ / IT 2023.002 de CFOP
+    │   ├── cst.rs                           # Tabela oficial 4.3.3/4.3.4 de CST PIS/COFINS
+    │   ├── csv.rs                           # Gravador CSV em lote e streaming
+    │   ├── natureza.rs                      # Tabela 4.3.7 e CFOPs geradores de credito (EFD)
+    │   ├── ncm.rs                           # Tabela oficial Siscomex/RFB de NCM hierarquico
+    │   ├── receita.rs                       # Conversao para layout de 56 colunas (`DocsFiscais`)
+    │   └── excel/
+    │       ├── mod.rs                       # Re-exportacao dos componentes de planilha Excel
+    │       ├── writer.rs                    # Geracao de arquivos XLSX, tabelas e chunks (`rust_xlsxwriter`)
+    │       ├── format.rs                    # Formatos de celulas, fontes e aplicacao via RegexSet
+    │       ├── memory_mode.rs               # Estrategias de memoria Excel (`constant`, `low`, `memory`)
+    │       ├── auto_fit.rs                  # Calculo paralelo de largura de colunas com metricas Excel
+    │       └── overflow_guard.rs            # Bloqueio de transbordamento visual em passagem unica (zero-alloc)
+    ├── pipeline/
+    │   ├── mod.rs                           # Fachada do pipeline, contadores e resumo de arquivos gerados
+    │   ├── memory.rs                        # Motor em memoria RAM com paralelismo Rayon
+    │   ├── out_of_core.rs                   # Motor em disco (`-b`) com 64 shards e K-way merge sort
+    │   ├── spill_codec.rs                   # Serializacao binaria `postcard` + `zstd` e heap merge
+    │   └── zip_source.rs                    # Streaming paralelo intra-ZIP via `pread` e spill > 64 MiB
+    ├── utils/
+    │   ├── mod.rs                           # Re-exportacao de utilitarios
+    │   ├── common.rs                        # Caminhos, datas, tolerancia `f64` e geracao de structs (`-s`)
+    │   ├── group_by_hashmap.rs              # Agrupamento paralelo `GroupByHashMapExt` via Rayon
+    │   ├── regex.rs                         # Regex/RegexSet estaticos e `column_format_key`
+    │   ├── traits.rs                        # Deteccao de encoding XML, sanitizacao e extensoes `OptExt`
+    │   └── unique_with_cows.rs              # Deduplicacao deterministica e variantes `Cow`
+    └── xml_structs/
+        ├── mod.rs                           # Re-exportacao dos schemas XML
+        ├── agente.rs                        # Participantes (`emit`, `dest`, `rem`, `exped`, `receb`, `toma`)
+        ├── assinaturas.rs                   # Bloco de assinatura digital XMLDSig
+        ├── aut_xml.rs                       # Autorizados `<autXML>`, protocolos `<infProt>` e `<infRespTec>`
+        ├── cancelamento.rs                  # Estruturas base de cancelamento homologado
+        ├── cancelamento_cte.rs              # Cancelamento legado de CT-e (`procCancCTe`)
+        ├── cancelamento_nfe.rs              # Cancelamento legado de NF-e (`procCancNFe`)
+        ├── cobranca.rs                      # Grupo `<cobr>` (faturas `<fat>` e duplicatas `<dup>`)
+        ├── cte.rs                           # CT-e 3.00/4.00, GTV-e (64), CTeSimp (57) e CTeOS (67)
+        ├── cte_detalhamento.rs              # Modais (rodo, aereo, aquav, ferrov, multi) e `<infDoc>`
+        ├── cte_evento.rs                    # Eventos de CT-e (CC-e, cancelamento, redespacho, CE, etc.)
+        ├── efinanceira.rs                   # SPED e-Financeira (`evtMovOpFin`, anual e lotes)
+        ├── endereco.rs                      # Enderecos higienizados de agentes fiscais
+        ├── entrega.rs                       # Locais de entrega/coleta e agendamentos
+        ├── impostos.rs                      # ICMS (incl. mono/61), IPI, ISS, PIS, COFINS, II e IBS/CBS/IS
+        ├── integrated_dev_env.rs            # Bloco `<ide>` (identificacao, `NFref`, tomador, `pagAnt`)
+        ├── nfe.rs                           # NF-e/NFC-e (`nfeProc`/`NFe`), calculo VB01-10 e `det/vItem`
+        ├── nfe_detalhamento.rs              # Produtos, DI, exportacao, combustiveis, veiculos e `<transp>`
+        ├── nfe_evento.rs                    # Eventos de NF-e (cancelamento, CC-e, prorrogacao, passagem)
+        ├── pagamento.rs                     # Pagamentos (`<pag>`, `<detPag>`, `<card>`)
+        ├── ret_evento.rs                    # Retorno de registro de eventos (`<retEvento>`)
+        └── tomador.rs                       # `CodigoTomador` tipado e resolucao estrita (art. 340 ANTT)
 ```
+
+---
+
+## Scripts Auxiliares (`scripts/` e raiz)
+
+| Script | Utilidade | Exemplo de uso |
+| :--- | :--- | :--- |
+| **`scripts/gerar_validacao.py`** | Le as structs de `src/xml_structs/*.rs`, regenera `src/xml_validation.rs` (formatado com `rustfmt`) e, com `-p`, inspeciona `.zip`/`.xml` apontando tags nao mapeadas com sugestao de campo Rust. | `./scripts/gerar_validacao.py --check` |
+| **`scripts/atualizar_cfop.py`** | Atualiza `src/export/cfop.rs` exclusivamente a partir da planilha oficial do Portal Nacional da NF-e (IT 2023.002, coluna `TITULO`) ou de CSV exportado dela, gerando tabela ordenada para busca binaria e testes de regressao. | `./scripts/atualizar_cfop.py --xlsx scripts/Tabela_CFOP.xlsx` |
+| **`scripts/atualizar_ncm.py`** | Baixa o JSON oficial vigente do Portal Unico Siscomex / Classif (ou le `--json` local) e gera `src/export/ncm.rs` com descricoes hierarquicas concatenadas no padrao da Receita Federal. | `./scripts/atualizar_ncm.py` |
+| **`scripts/auditar-tabelas-oficiais.py`** | Audita as tabelas locais (`ncm.rs`, `cfop.rs`, `cst.rs`, `natureza.rs`) contra as fontes oficiais (Siscomex, CONFAZ, EFD-Contribuicoes) e mede o impacto divergente em CSVs do layout Receita. Modo fail-safe (`SKIP` se offline). | `./scripts/auditar-tabelas-oficiais.py --offline` |
+| **`scripts/auditar-chave.py`** | Auditoria externa independente em Python (`XML` dentro de `.zip`/soltos x `CSV`): constroi grafo DSU proprio para validar correlacoes transitivas de CT-e, `VB01-10`/`W16-10` e descricoes de CST. | `./scripts/auditar-chave.py -n 20 -s 1973 documentos_fiscais-nfes.csv` |
+| **`scripts/verificar-chave.py`** | Auditoria tripla lado a lado (**XML original vs ContAgil/RFB vs `read-xml`**) com amostragem estratificada por quantidade de itens e emitentes distintos, sem descomprimir os `.zip`s na indexacao. | `./scripts/verificar-chave.py -r Ref-NFe.csv -g documentos_fiscais-nfes.csv -n 30 -d` |
+| **`scripts/comparar-receita.py`** | Compara CSVs de referencia da Receita Federal contra os CSVs gerados pelo `read-xml -r`, ordenando por `(Chave, NumeroItem)` e reportando divergencias por coluna (com `--save-dir` para `diff -u`). | `./scripts/comparar-receita.py Ref-CTe.csv documentos_fiscais-ctes.csv -n 500` |
+| **`scripts/auditar-valor-proporcional.py`** | Seleciona ate `K` NF-es e CT-es reais com maior variedade de tags acessorias (`vDesc`, `vFrete`, `vOutro`, `vIPI`, `vICMSST`, `det/vItem`, `ICMS60`, `ICMSOutraUF`, `toma4`) e exibe comparativo detalhado XML vs ContAgil vs `read-xml`. | `./scripts/auditar-valor-proporcional.py --nfe-receita Ref-NFe.csv --nfe-gerado documentos_fiscais-nfes.csv -k 5` |
+| **`run_examples.sh`** | Utilitario de desenvolvimento que percorre e executa os exemplos da crate `rust_xlsxwriter` no cache local do Cargo para testar recursos da biblioteca de planilhas. | `./run_examples.sh` |
 
 ---
 

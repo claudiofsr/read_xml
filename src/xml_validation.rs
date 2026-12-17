@@ -14,7 +14,7 @@ use crate::xml_structs::{
     cte_detalhamento, cte_evento, efinanceira, endereco, entrega, impostos, integrated_dev_env,
     nfe, nfe_detalhamento, nfe_evento, pagamento, ret_evento,
 };
-use crate::{XmlBufReadExt, for_each_xml, partition_sources_with_xml};
+use crate::{XmlBufReadExt, XmlInput, XmlPathExt, for_each_xml_input, partition_sources_with_xml};
 
 /// Coleta de forma estática todas as tags XML esperadas pelo domínio de NF-e.
 fn get_nfe_expected_tags() -> HashSet<&'static str> {
@@ -542,7 +542,7 @@ fn inspecionar_xml_reader<R: std::io::BufRead>(
     })
 }
 
-/// Realiza varredura SAX em passada única sobre bytes em memória (entradas de `.zip` e `.xml`s soltos).
+/// Realiza varredura SAX em passada única sobre bytes em memória (entradas até 64 MiB).
 fn inspecionar_xml_bytes(bytes: &[u8]) -> XmlCheckOutcome {
     let Ok(reader) = bytes.into_xml_reader() else {
         return XmlCheckOutcome::ErroLeitura;
@@ -551,6 +551,28 @@ fn inspecionar_xml_bytes(bytes: &[u8]) -> XmlCheckOutcome {
         Ok(outcome) => outcome,
         Err(quick_xml::Error::Encoding(_)) => {
             let mut decoder = quick_xml::encoding::DecodingReader::new(bytes);
+            decoder.set_encoding(encoding_rs::WINDOWS_1252);
+            let fallback = quick_xml::Reader::from_reader(decoder);
+            inspecionar_xml_reader(fallback).unwrap_or(XmlCheckOutcome::ErroLeitura)
+        }
+        Err(_) => XmlCheckOutcome::ErroLeitura,
+    }
+}
+
+/// Realiza varredura SAX em streaming (buffer de 64 KiB) sobre arquivo XML em disco (> 64 MiB).
+fn inspecionar_xml_path(path: &std::path::Path) -> XmlCheckOutcome {
+    let Ok(reader) = path.open_xml_reader_with_capacity(64 * 1024) else {
+        return XmlCheckOutcome::ErroLeitura;
+    };
+    match inspecionar_xml_reader(reader) {
+        Ok(outcome) => outcome,
+        Err(quick_xml::Error::Encoding(_)) => {
+            let Ok(file) = std::fs::File::open(path) else {
+                return XmlCheckOutcome::ErroLeitura;
+            };
+            let mut decoder = quick_xml::encoding::DecodingReader::new(
+                std::io::BufReader::with_capacity(64 * 1024, file),
+            );
             decoder.set_encoding(encoding_rs::WINDOWS_1252);
             let fallback = quick_xml::Reader::from_reader(decoder);
             inspecionar_xml_reader(fallback).unwrap_or(XmlCheckOutcome::ErroLeitura)
@@ -588,8 +610,11 @@ pub fn verificar_inconsistencias(zip_paths: &[PathBuf]) -> crate::XmlParserResul
             const { std::cell::RefCell::new(None) };
     }
 
-    for_each_xml(&active_zips, Some(&pb), |entry_label, bytes| {
-        let outcome = inspecionar_xml_bytes(bytes);
+    for_each_xml_input(&active_zips, Some(&pb), |entry_label, input| {
+        let outcome = match input {
+            XmlInput::Bytes(bytes) => inspecionar_xml_bytes(bytes),
+            XmlInput::File(path) => inspecionar_xml_path(path),
+        };
         LOCAL_STATS.with(|cell| {
             let mut opt = cell.borrow_mut();
             let stats = opt.get_or_insert_with(ValidationStats::default);

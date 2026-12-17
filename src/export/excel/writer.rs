@@ -4,8 +4,8 @@
 //! O ajuste de largura de colunas é delegado ao módulo reutilizável [`auto_fit`],
 //! e o bloqueio de transbordamento visual em passagem única ao [`overflow_guard`].
 use crate::{
-    ExcelFormatter, ExcelMemoryMode, FONT_SIZE, FORMAT_RULES, HEADER_FONT_SIZE, REGEX_COLUMN_SET,
-    XmlParserError, XmlParserResult,
+    ExcelFormatter, ExcelMemoryMode, FONT_SIZE, HEADER_FONT_SIZE, XmlParserError, XmlParserResult,
+    column_format_key,
 };
 use rayon::prelude::*;
 use rust_xlsxwriter::{DocProperties, Table, TableStyle, Workbook, Worksheet};
@@ -226,15 +226,10 @@ pub fn last_word(name: &str) -> Option<&str> {
 
 /// Mapeia o cabeçalho ao formato de largura usando as mesmas regras do `ExcelFormatter`.
 fn coluna_kind(nome: &str) -> ColumnFormat {
-    match REGEX_COLUMN_SET
-        .matches(nome)
-        .iter()
-        .next()
-        .map(|i| FORMAT_RULES[i].key)
-    {
-        Some("aliq") => ColumnFormat::aliquota(),
-        Some("value") => ColumnFormat::moeda(),
-        Some("date") => ColumnFormat::Date,
+    match column_format_key(nome) {
+        "aliq" => ColumnFormat::aliquota(),
+        "value" => ColumnFormat::moeda(),
+        "date" => ColumnFormat::Date,
         _ => ColumnFormat::Text,
     }
 }
