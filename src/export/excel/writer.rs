@@ -1,7 +1,8 @@
 //! # Módulo de Geração de Planilhas Excel
 //!
 //! Exporta coleções de structs genéricas para XLSX conforme a estratégia de memória.
-//! O ajuste de largura de colunas é delegado ao módulo reutilizável [`auto_fit`].
+//! O ajuste de largura de colunas é delegado ao módulo reutilizável [`auto_fit`],
+//! e o bloqueio de transbordamento visual em passagem única ao [`overflow_guard`].
 use crate::{
     ExcelFormatter, ExcelMemoryMode, FONT_SIZE, FORMAT_RULES, HEADER_FONT_SIZE, REGEX_COLUMN_SET,
     XmlParserError, XmlParserResult,
@@ -13,9 +14,9 @@ use serde_aux::prelude::serde_introspect;
 use std::path::Path;
 
 use super::auto_fit::{ColumnFormat, auto_fit};
+use super::overflow_guard::SheetGuard;
 
 const MAX_NUMBER_OF_ROWS: usize = 1_000_000;
-const HEADER_ROW_HEIGHT: f64 = 64.0;
 
 /// Extensão para obter os metadados de serialização de cabeçalhos das estruturas.
 pub trait InfoExtension {
@@ -242,7 +243,7 @@ fn populate_worksheet<'de, T>(worksheet: &mut Worksheet, lines: &[T]) -> XmlPars
 where
     T: Serialize + Deserialize<'de> + InfoExtension + Sync,
 {
-    let column_names: &[&str] = T::get_headers();
+    let column_names = T::get_headers();
     let row_number: u32 = lines.len().try_into()?;
     let formatter = ExcelFormatter::new();
     let header_fmt = formatter.header_format().ok_or_else(|| {
@@ -251,7 +252,7 @@ where
         )
     })?;
     worksheet
-        .set_row_height(0, HEADER_ROW_HEIGHT)?
+        .set_row_height(0, 64)?
         .set_row_format(0, header_fmt)?
         .set_freeze_panes(1, 0)?;
     worksheet.deserialize_headers::<T>(0, 0)?;
@@ -285,7 +286,6 @@ where
             worksheet.add_table(0, start as u16, row_number, end as u16, &table)?;
         }
     }
-    worksheet.serialize(&lines)?;
     let kinds: Vec<ColumnFormat> = column_names.iter().map(|&n| coluna_kind(n)).collect();
     auto_fit(
         worksheet,
@@ -295,6 +295,7 @@ where
         FONT_SIZE,
         HEADER_FONT_SIZE,
     )?;
+    worksheet.serialize(&SheetGuard::new(lines, column_names, &kinds))?;
     Ok(())
 }
 
