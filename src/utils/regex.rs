@@ -148,6 +148,7 @@ pub static REGEX_COLUMN_SET: Lazy<RegexSet> = Lazy::new(|| {
 
 /// Retorna a chave de estilo associada ao cabeçalho da coluna (`"center"`, `"aliq"`,
 /// `"value"`, `"date"` ou `"default"` se nenhuma regra coincidir).
+#[inline]
 pub fn column_format_key(col_name: &str) -> &'static str {
     REGEX_COLUMN_SET
         .matches(col_name)

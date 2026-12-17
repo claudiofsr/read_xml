@@ -4,10 +4,9 @@
 //! e estratégias de consumo de memória para as planilhas criadas no sistema.
 //! Ele centraliza a validação de cabeçalhos por meio de expressões regulares.
 
+use crate::{XmlParserResult, column_format_key};
 use rust_xlsxwriter::{Format, FormatAlign, Worksheet};
 use std::collections::HashMap;
-
-use crate::XmlParserResult;
 
 /// Tamanho padrão da fonte para as células de dados.
 pub const FONT_SIZE: f64 = 14.0;
@@ -92,7 +91,7 @@ impl ExcelFormatter {
 
             let selected_format = self
                 .formats
-                .get(crate::column_format_key(col_name))
+                .get(column_format_key(col_name))
                 .unwrap_or(default_fmt);
 
             worksheet.set_column_format(column_number, selected_format)?;

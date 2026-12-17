@@ -246,13 +246,13 @@ read_xml/
 │   ├── chaves_nao_encontradas_estratificadas.rs # Regressao `-e` para modelos 55/65/57/64/67 (-catr vs -catrb)
 │   ├── clean_escapes.rs                     # Limpeza de escapes literais, `--keep-escapes` e `--collapse-spaces`
 │   ├── cli_elapsed_time_stderr.rs           # Garante `-t` no stderr e stdout puro para `--filtro -e`
+│   ├── dv_verification.rs                   # Verificacao nao destrutiva de DVs, paridade -b e --sem-dv
 │   ├── extremos.rs                          # Casos extremos transversais (chaves, ZIP aninhado, Windows-1252, etc.)
 │   ├── graph_components.rs                  # Testes do grafo DSU compacto e separacao estrita por modelo
 │   ├── legislacao_nov_2026.rs               # Conformidade legal 2026 (W16-10, indTot=0, tpOp=2, RTC, EFD 4.3.7)
 │   ├── out_of_core_diversos.rs              # Paridade memoria vs `-b` com `--diversos` e chaves sem aspas
 │   ├── partition_sources_sequential.rs      # Contrato sequencial do Central Directory e paridade XML solto
 │   ├── valor_proporcional_ausente.rs        # Exposicao de ausencia sem vProd/vItem e obrigatoriedade de Item 0
-│   ├── dv_verification.rs                   # Verificacao nao destrutiva de DVs, paridade -b e --sem-dv
 │   └── valor_proporcional_fidelidade.rs     # Suite completa (11 notas + lote 1.000 itens) de fidelidade VB01-10
 └── src/
     ├── main.rs                              # Ponto de entrada CLI (ExitCode) e configuracao de threads Rayon
@@ -345,7 +345,7 @@ read_xml/
 
 | Script | Utilidade | Exemplo de uso |
 | :--- | :--- | :--- |
-| **`scripts/gerar_validacao.py`** | Le as structs de `src/xml_structs/*.rs`, regenera `src/xml_validation.rs` (formatado com `rustfmt`) e, com `-p`, inspeciona `.zip`/`.xml` apontando tags nao mapeadas com sugestao de campo Rust. | `./scripts/gerar_validacao.py --check` |
+| **`scripts/gerar_validacao.py`** | Le as structs de `src/xml_structs/*.rs`, regenera `src/xml_validation.rs` (formatado com `rustfmt`) e, com `-p`, inspeciona `.zip`/`.xml` em streaming SAX apontando tags nao mapeadas com sugestao de campo Rust. | `./scripts/gerar_validacao.py --check` |
 | **`scripts/atualizar_cfop.py`** | Atualiza `src/export/cfop.rs` exclusivamente a partir da planilha oficial do Portal Nacional da NF-e (IT 2023.002, coluna `TITULO`) ou de CSV exportado dela, gerando tabela ordenada para busca binaria e testes de regressao. | `./scripts/atualizar_cfop.py --xlsx scripts/Tabela_CFOP.xlsx` |
 | **`scripts/atualizar_ncm.py`** | Baixa o JSON oficial vigente do Portal Unico Siscomex / Classif (ou le `--json` local) e gera `src/export/ncm.rs` com descricoes hierarquicas concatenadas no padrao da Receita Federal. | `./scripts/atualizar_ncm.py` |
 | **`scripts/auditar-tabelas-oficiais.py`** | Audita as tabelas locais (`ncm.rs`, `cfop.rs`, `cst.rs`, `natureza.rs`) contra as fontes oficiais (Siscomex, CONFAZ, EFD-Contribuicoes) e mede o impacto divergente em CSVs do layout Receita. Modo fail-safe (`SKIP` se offline). | `./scripts/auditar-tabelas-oficiais.py --offline` |
